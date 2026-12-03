@@ -44,15 +44,22 @@ public static class CmdLine
     /// <summary>"@scope/pkg" for anything under node_modules, else "folder/file.ext".</summary>
     public static string ScriptLabel(string path)
     {
-        var parts = path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
-        int nm = Array.FindLastIndex(parts, p => p.Equals("node_modules", StringComparison.OrdinalIgnoreCase));
-        if (nm >= 0 && nm + 1 < parts.Length)
+        // resolve "." and ".." first: npm shims run "node_modules\.bin\..\vite\bin\vite.js"
+        var parts = new List<string>();
+        foreach (var seg in path.Replace('/', '\\').Split('\\', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (seg == ".") continue;
+            if (seg == ".." && parts.Count > 0 && parts[^1] != "..") { parts.RemoveAt(parts.Count - 1); continue; }
+            parts.Add(seg);
+        }
+        int nm = parts.FindLastIndex(p => p.Equals("node_modules", StringComparison.OrdinalIgnoreCase));
+        if (nm >= 0 && nm + 1 < parts.Count)
         {
             var pkg = parts[nm + 1];
-            if (pkg.StartsWith('@') && nm + 2 < parts.Length) pkg += "/" + parts[nm + 2];
+            if (pkg.StartsWith('@') && nm + 2 < parts.Count) pkg += "/" + parts[nm + 2];
             return pkg;
         }
-        return parts.Length >= 2 ? parts[^2] + "/" + parts[^1] : parts.LastOrDefault() ?? path;
+        return parts.Count >= 2 ? parts[^2] + "/" + parts[^1] : parts.LastOrDefault() ?? path;
     }
 
     /// <summary>The script a runtime host (node/python/…) is running, if any.</summary>

@@ -351,36 +351,39 @@ public sealed class MainWindow : Window
         bool win = s.Platform == "windows";
 
         // verdict
-        var top = s.Issues.FirstOrDefault();
+        // notes (one busy core) live on the CPU row, never in the headline
+        var warnings = s.Warnings;
+        var top = warnings.FirstOrDefault();
         int level = top?.Severity ?? 0;
         headline.Text = top?.Title ?? "All clear";
         headDetail.Text = top?.Detail ?? "Nothing is holding the machine back.";
         statusDot.Fill = Pal.Sev(level);
 
         issuePanel.Children.Clear();
-        foreach (var i in s.Issues.Skip(1).Take(2))
+        foreach (var i in warnings.Skip(1).Take(2))
         {
             var tb = new TextBlock { FontSize = 11.5, Foreground = Pal.Text2, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 1, 0, 0) };
             tb.Inlines = new InlineCollection { new Run("● ") { Foreground = Pal.Sev(i.Severity), FontSize = 9 }, new Run(i.Title) };
             ToolTip.SetTip(tb, i.Detail);
             issuePanel.Children.Add(tb);
         }
-        if (s.Issues.Count > 3)
+        if (warnings.Count > 3)
         {
-            var more = new TextBlock { FontSize = 10.5, Foreground = Pal.Dim, Text = $"+ {s.Issues.Count - 3} more" };
-            ToolTip.SetTip(more, string.Join("\n", s.Issues.Skip(3).Select(i => i.Text)));
+            var more = new TextBlock { FontSize = 10.5, Foreground = Pal.Dim, Text = $"+ {warnings.Count - 3} more" };
+            ToolTip.SetTip(more, string.Join("\n", warnings.Skip(3).Select(i => i.Text)));
             issuePanel.Children.Add(more);
         }
         issuePanel.IsVisible = issuePanel.Children.Count > 0;
 
-        // CPU: who's using it (or which app is stuck on one core), temp if known
+        // CPU: who's using it (or which program is running one core flat out), temp if known.
+        // The bar always shows total load; one busy core is named here but doesn't colour the bar.
         var pinned = s.Groups.Where(g => g.MaxThreadPct >= 90).OrderByDescending(g => g.MaxThreadPct).FirstOrDefault();
         var cpuTop = TopBy(s, g => g.CpuPct);
-        string cpuWho = pinned != null && s.CpuPct < 75 ? $"{pinned.Name} maxing 1 core"
+        string cpuWho = pinned != null && s.CpuPct < 75 ? $"{pinned.MaxThreadLabel} using 1 core"
             : cpuTop != null && cpuTop.CpuPct >= 1 ? $"{cpuTop.Name}  {Fmt.Pct(cpuTop.CpuPct)}" : "idle";
         string thermal = s.ThermalLevel is >= 2 ? (s.ThermalLevel >= 3 ? "overheating  ·  " : "throttling  ·  ") : "";
         cpuRow.Update(s.CpuPct, thermal + (s.CpuTemp is double ct ? $"{ct:0}°C  ·  " : "") + cpuWho,
-            s.Bottleneck == "cpu", thermal.Length > 0 ? Pal.Amber : pinned != null && s.CpuPct < 75 ? Pal.Amber : null);
+            s.Bottleneck == "cpu", thermal.Length > 0 ? Pal.Amber : null);
         cpuRow.SetTip(
             $"CPU  {s.CpuPct:0}% of all {s.LogicalCpus} threads\n" +
             (s.CpuMHz > 0 ? $"Clock {s.CpuMHz / 1000:0.00} GHz" + (s.CpuBaseMHz > 0 ? $" (base {s.CpuBaseMHz / 1000:0.00})" : "") + (win ? $"  ·  firmware limit {s.CpuPerfLimit:0}%" : "") + "\n" : "") +
@@ -388,7 +391,7 @@ public sealed class MainWindow : Window
             (s.CpuStallPct is double cs ? $"Tasks waiting for CPU {cs:0}% of the time\n" : "") +
             (s.CpuTemp is double t ? $"Temperature {t:0}°C (via {tempSource})\n" : $"Temperature: not available ({cpuTempHint}).\n") +
             "\nTop:  " + string.Join(",  ", s.Groups.OrderByDescending(g => g.CpuPct).Take(4).Select(g => $"{g.Name} {Fmt.Pct(g.CpuPct)}")) +
-            (pinned != null ? $"\n\n{pinned.Name} has one thread at {pinned.MaxThreadPct:0}% of a core:\n{pinned.MaxThreadProc}" : ""));
+            (pinned != null ? $"\n\nOne core busy ({pinned.MaxThreadPct:0}% of 1 of {s.LogicalCpus} threads), started by {pinned.Name}:\n{pinned.MaxThreadProc}" : ""));
 
         // RAM
         double ramPct = s.RamTotal > 0 ? 100.0 * s.RamUsed / s.RamTotal : 0;

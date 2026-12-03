@@ -31,7 +31,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
 
   | Line | Bar shows | Next to it |
   |------|-----------|------------|
-  | CPU  | share of all 32 threads | top app, CPU temp if known; amber "X maxing 1 core" if an app is single-thread bound |
+  | CPU  | share of all 32 threads | top app, CPU temp if known; "vite using 1 core" when one program runs a core flat out (the bar keeps showing total load) |
   | RAM  | physical memory in use | biggest app |
   | SWAP | commit (RAM + page file reserved) | page file used, or red "swapping N MB/s" when RAM is full and Windows is paging |
   | GPU  | busiest engine | GPU temperature, top app |
@@ -46,7 +46,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
 ## What it detects
 
 - CPU maxed, RAM full, swapping, virtual memory exhaustion, GPU maxed, VRAM full, disk saturated, low disk space (critical when it's the page-file drive).
-- **One app stuck on a single core**: one thread pinned at ≥90% of a core for 5 s. Total CPU looks low in this case, so Task Manager hides it.
+- **One program using a full core**: one thread pinned at ≥90% of a core for 5 s. Total CPU looks low in this case, so Task Manager hides it. This is a note, not a warning: on a many-core machine one busy core leaves the rest free, so it is named on the CPU line and never becomes the verdict. It names the script or program that owns the thread ("rsim.mjs", "vite") and the app that started it.
 - **CPU throttling**: firmware capping clocks (thermal or power), or running below base clock under load.
 - **CPU temperature**: ≥ 89°C. Needs LibreHardwareMonitor running (see below).
 - **GPU throttling**: NVIDIA thermal / hardware slowdown / power-brake reasons. The routine "power limit" and "reliability" limits are ignored.
@@ -77,7 +77,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
 - `PerfWidget.exe --json now.json` writes one snapshot in the same format without the widget (takes ~6 s).
 - Schema `v: 1`:
   - `t` (UTC), `intervalSec` and `exe` (the widget's path, for running `--history`). Treat the feed as stale once `t` is more than ~10 s old, which means the widget is closed.
-  - `verdict` {severity 0–3, title, detail, bottleneck} and `issues[]` {severity, resource, title, detail}.
+  - `verdict` {severity 0–3, title, detail, bottleneck} and `issues[]` {severity, resource, title, detail}. Severity 1 is a note (one busy core): it appears in `issues[]` but never sets the verdict or bottleneck; 2 is a warning, 3 critical.
   - `cpu` {pct, mhz, baseMhz, perfLimitPct, tempC, processes, threads}.
   - `memory` {totalBytes, usedBytes, pct, commitBytes, commitLimitBytes, pagefile…, pagingInBps}.
   - `gpu` {pct, vram…, tempC, powerW, powerLimitW, clockMhz, throttle}.
