@@ -182,7 +182,7 @@ sealed class AppRow
         name.Inlines.Clear();
         name.Inlines.Add(new Run(g.Name) { Foreground = Theme.Text });
         if (g.Members.Count > 1) name.Inlines.Add(new Run($"  {g.Members.Count}") { Foreground = Theme.Dim, FontSize = 10 });
-        if (g.MaxThreadPct >= 90) name.Inlines.Add(new Run("  1 core maxed") { Foreground = Theme.Amber, FontSize = 10 });
+        if (g.MaxThreadPct >= 90) name.Inlines.Add(new Run("  1 core busy") { Foreground = Theme.Dim, FontSize = 10 });
         val.Text = FormatMetric(Metric(g, metric), metric);
 
         double cores = g.CpuPct * Environment.ProcessorCount / 100;
@@ -473,39 +473,42 @@ public partial class MainWindow : Window
         last = s;
 
         // verdict
-        var top = s.Issues.FirstOrDefault();
+        // notes (one busy core) live on the CPU row, never in the headline
+        var warnings = s.Warnings;
+        var top = warnings.FirstOrDefault();
         int level = top?.Severity ?? 0;
         Headline.Text = top?.Title ?? "All clear";
         HeadDetail.Text = top?.Detail ?? "Nothing is holding the machine back.";
         StatusDot.Fill = Theme.Sev(level);
 
         IssuePanel.Children.Clear();
-        foreach (var i in s.Issues.Skip(1).Take(2))
+        foreach (var i in warnings.Skip(1).Take(2))
         {
             var tb = new TextBlock { FontSize = 11.5, Foreground = Theme.Text2, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = i.Detail, Margin = new Thickness(0, 1, 0, 0) };
             tb.Inlines.Add(new Run("● ") { Foreground = Theme.Sev(i.Severity), FontSize = 9 });
             tb.Inlines.Add(new Run(i.Title));
             IssuePanel.Children.Add(tb);
         }
-        if (s.Issues.Count > 3)
-            IssuePanel.Children.Add(new TextBlock { FontSize = 10.5, Foreground = Theme.Dim, Text = $"+ {s.Issues.Count - 3} more", ToolTip = string.Join("\n", s.Issues.Skip(3).Select(i => i.Text)) });
+        if (warnings.Count > 3)
+            IssuePanel.Children.Add(new TextBlock { FontSize = 10.5, Foreground = Theme.Dim, Text = $"+ {warnings.Count - 3} more", ToolTip = string.Join("\n", warnings.Skip(3).Select(i => i.Text)) });
         IssuePanel.Visibility = IssuePanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         string metric = sortMode == "auto" ? AutoMetric(s.Bottleneck) : sortMode;
 
-        // CPU: who's using it (or which app is stuck on one core), temp if known
+        // CPU: who's using it (or which program is running one core flat out), temp if known.
+        // The bar always shows total load; one busy core is named here but doesn't colour the bar.
         var pinned = s.Groups.Where(g => g.MaxThreadPct >= 90).OrderByDescending(g => g.MaxThreadPct).FirstOrDefault();
         var cpuTop = TopBy(s, g => g.CpuPct);
-        string cpuWho = pinned != null && s.CpuPct < 75 ? $"{pinned.Name} maxing 1 core"
+        string cpuWho = pinned != null && s.CpuPct < 75 ? $"{pinned.MaxThreadLabel} using 1 core"
             : cpuTop != null && cpuTop.CpuPct >= 1 ? $"{cpuTop.Name}  {Fmt.Pct(cpuTop.CpuPct)}" : "idle";
         cpuRow.Update(s.CpuPct, (s.CpuTemp is double ct ? $"{ct:0}°C  ·  " : "") + cpuWho,
-            s.Bottleneck == "cpu", pinned != null && s.CpuPct < 75 ? Theme.Amber : null);
+            s.Bottleneck == "cpu", null);
         cpuRow.SetTip(
             $"CPU  {s.CpuPct:0}% of all {s.LogicalCpus} threads\n" +
             $"Clock {s.CpuMHz / 1000:0.00} GHz (base {s.CpuBaseMHz / 1000:0.00})  ·  firmware limit {s.CpuPerfLimit:0}%\n" +
             (s.CpuTemp is double t ? $"Temperature {t:0}°C (via {tempSource})\n" : "Temperature: not available. Run LibreHardwareMonitor and it shows up here.\n") +
             "\nTop:  " + string.Join(",  ", s.Groups.OrderByDescending(g => g.CpuPct).Take(4).Select(g => $"{g.Name} {Fmt.Pct(g.CpuPct)}")) +
-            (pinned != null ? $"\n\n{pinned.Name} has one thread at {pinned.MaxThreadPct:0}% of a core:\n{pinned.MaxThreadProc}" : ""));
+            (pinned != null ? $"\n\nOne core busy ({pinned.MaxThreadPct:0}% of 1 of {s.LogicalCpus} threads), started by {pinned.Name}:\n{pinned.MaxThreadProc}" : ""));
 
         // RAM
         double ramPct = s.RamTotal > 0 ? 100.0 * s.RamUsed / s.RamTotal : 0;

@@ -54,8 +54,8 @@ public static class LiveFeed
             w.WriteString("exe", Environment.ProcessPath);
             w.WriteString("writer", Writer);
 
-            // verdict = worst issue, or all clear
-            var top = s.Issues.FirstOrDefault();
+            // verdict = worst warning, or all clear (notes stay in "issues" with severity 1)
+            var top = s.Warnings.FirstOrDefault();
             w.WriteStartObject("verdict");
             w.WriteNumber("severity", top?.Severity ?? 0);
             w.WriteString("title", top?.Title ?? "All clear");

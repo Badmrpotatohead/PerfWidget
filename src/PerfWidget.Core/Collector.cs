@@ -261,6 +261,7 @@ public sealed class Collector : IDisposable
             {
                 g.MaxThreadPct = p.MaxThreadPct;
                 g.MaxThreadProc = p.Summary.Length > 0 ? $"{p.Name} {p.Summary}" : p.Name;
+                g.MaxThreadLabel = CmdLine.Script(p.CommandLine) ?? "";
             }
         }
 
@@ -278,6 +279,7 @@ public sealed class Collector : IDisposable
                 g.MaxThreadPct = 0.5 * e.thr + 0.5 * g.MaxThreadPct;
             }
             next[g.Key] = (g.CpuPct, g.GpuPct, g.IoBps, g.HardFaultsPs, g.MaxThreadPct);
+            if (g.MaxThreadLabel.Length == 0) g.MaxThreadLabel = g.Name;
         }
         ema = next;
         return groups.Values.ToList();
@@ -347,7 +349,8 @@ public sealed class Collector : IDisposable
         if (cpuA >= 90) Add(3, "cpu", "CPU maxed", $"{cpuA:0}% · {TopCpu()}");
         else if (cpuA >= 75) Add(2, "cpu", "CPU busy", $"{cpuA:0}% · {TopCpu()}");
 
-        // one thread pinned: the app is bottlenecked even though total CPU looks low
+        // one thread pinned: that program can't go faster, but the machine itself is not short of CPU.
+        // On a many-core machine that is a note, not a warning: it never becomes the headline.
         var stillPinned = new HashSet<string>();
         foreach (var g in s.Groups.Where(g => g.MaxThreadPct >= 90))
         {
@@ -357,7 +360,8 @@ public sealed class Collector : IDisposable
         foreach (var k in pinnedFor.Keys.Where(k => !stillPinned.Contains(k)).ToList()) pinnedFor.Remove(k);
         if (cpuA < 90)
             foreach (var g in s.Groups.Where(g => pinnedFor.GetValueOrDefault(g.Key) >= 5).OrderByDescending(g => g.MaxThreadPct).Take(2))
-                Add(2, "cpu", $"{g.Name} is maxing one core", $"1 thread at {g.MaxThreadPct:0}% · it can't use your other {ncpu - 1} threads");
+                Add(1, "cpu", $"{g.MaxThreadLabel} is using one full core",
+                    $"CPU {cpuA:0}% overall · 1 of {ncpu} threads busy" + (g.MaxThreadLabel != g.Name ? $" · started by {g.Name}" : ""));
 
         // cpu clocks / heat
         if (s.CpuTemp is double ct && ct >= 89)
@@ -405,7 +409,7 @@ public sealed class Collector : IDisposable
         var sorted = L.Select((x, i) => (x, i)).OrderByDescending(t => t.x.Severity).ThenBy(t => t.i).Select(t => t.x).ToList();
         L.Clear();
         L.AddRange(sorted);
-        s.Bottleneck = L.FirstOrDefault(i => i.Resource != "drive")?.Resource ?? "none";
+        s.Bottleneck = L.FirstOrDefault(i => i.Severity >= 2 && i.Resource != "drive")?.Resource ?? "none";
     }
 
     public void Dispose() => os.Dispose();

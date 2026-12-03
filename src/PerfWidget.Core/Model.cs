@@ -42,13 +42,18 @@ public sealed class AppGroup
     public readonly List<ProcInfo> Members = new();
     public double CpuPct, IoBps, HardFaultsPs, GpuPct, MaxThreadPct;
     public string MaxThreadProc = "";
+    /// <summary>Short name of the program that owns the busiest thread: its script ("rsim.mjs") or, failing that, the app name.</summary>
+    public string MaxThreadLabel = "";
     public long Ram, Commit, Vram;
 }
 
 public sealed record DiskStat(string Name, double BusyPct, double Bps);
 public sealed record DriveStat(string Name, long Free, long Total, bool HasPagefile);
 
-/// <summary>Severity: 2 = warning, 3 = critical. Resource: cpu, ram, commit, gpu, vram, disk, drive.</summary>
+/// <summary>
+/// Severity: 1 = note (worth knowing, not a problem: never the headline, the verdict or the bottleneck),
+/// 2 = warning, 3 = critical. Resource: cpu, ram, commit, gpu, vram, disk, drive.
+/// </summary>
 public sealed record Issue(int Severity, string Resource, string Title, string Detail)
 {
     public string Text => Detail.Length > 0 ? $"{Title}: {Detail}" : Title;
@@ -83,6 +88,8 @@ public sealed class Snapshot
     public List<DriveStat> Drives = new();
     public List<AppGroup> Groups = new();
     public List<Issue> Issues = new();
+    /// <summary>Issues that are real problems (warning or critical), worst first. Notes are left out.</summary>
+    public List<Issue> Warnings => Issues.FindAll(i => i.Severity >= 2);
     public string Bottleneck = "none";
     public double SelfCpuPct;
     public long RamUsed => RamTotal - RamAvail;

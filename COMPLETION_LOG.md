@@ -127,3 +127,17 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 - Not yet done, because Orbit was off:
   - recording the completion in Orbit;
   - cancelling queue row 13288.
+
+## PROMPT #10 — One busy core is a note, not the headline
+**Status:** ✅ Shipped
+**Date:** 2026-12-03
+**Commit:** 2d1896c
+**Files changed:** src/PerfWidget.Core/Model.cs, Collector.cs, LiveFeed.cs, CmdLine.cs; src/PerfWidget.Wpf/MainWindow.xaml.cs; src/PerfWidget.App/MainWindow.cs, Widgets.cs; README.md
+**Notes:**
+- Trigger: the widget headlined "Claude is maxing one core · 1 thread at 98%" with an amber CPU bar while the machine was at 10–45%. Today's history showed the warning up for nearly all of 5–10 AM at ~10% total load (the busy core was the Logi Options+ agent), so it read as "the machine is maxed".
+- The single-core alert is now severity 1, a note: it is kept in `issues[]` in live.json but never sets the verdict, headline or bottleneck. Orbit's Machine Health view already accepts severities 0–3, so it shows the note quietly.
+- The CPU line now names the program that owns the busy thread ("vite using 1 core"). The bar shows total load and no longer turns amber for one busy core. App rows say "1 core busy" in grey.
+- Fixed in passing: script names didn't resolve `..`, so npm shims (`node_modules\.bin\..\vite\bin\vite.js`) were labelled ".bin". They now show "vite".
+- Verified on Windows: Core, Wpf, App and Sampler build with 0 errors. The republished widget was restarted and watched in live.json: "All clear" at 40–60% load, with "vite is using one full core · started by Claude" as a severity-1 note. A window capture shows the headline "All clear", a green CPU bar at 51%, "Claude using 1 core" on the CPU line and a grey "1 core busy" tag.
+- The macOS/Linux window (PerfWidget.App) got the same change and compiles. It was not run on a Mac or Linux machine here; the PR's CI covers those builds.
+- No test project exists in this repo.

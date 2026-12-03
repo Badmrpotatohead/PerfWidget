@@ -173,7 +173,7 @@ sealed class AppRow
 
         var inl = new InlineCollection { new Run(g.Name) { Foreground = Pal.Text } };
         if (g.Members.Count > 1) inl.Add(new Run($"  {g.Members.Count}") { Foreground = Pal.Dim, FontSize = 10 });
-        if (g.MaxThreadPct >= 90) inl.Add(new Run("  1 core maxed") { Foreground = Pal.Amber, FontSize = 10 });
+        if (g.MaxThreadPct >= 90) inl.Add(new Run("  1 core busy") { Foreground = Pal.Dim, FontSize = 10 });
         name.Inlines = inl;
         val.Text = FormatMetric(Metric(g, metric), metric);
 
