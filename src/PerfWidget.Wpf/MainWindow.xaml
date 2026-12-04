@@ -67,7 +67,8 @@
                      ToolTip="Click to change what apps are ranked by. Auto follows whatever is under pressure right now."/>
         </Grid>
         <StackPanel x:Name="AppList"/>
-        <TextBlock x:Name="DriveText" FontSize="10.5" Foreground="#7C8596" Margin="0,12,0,0" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="MachineHeader" Text="MACHINE" FontSize="10" FontWeight="SemiBold" Foreground="#7C8596" Margin="0,14,0,3" Background="Transparent"/>
+        <StackPanel x:Name="MachinePanel"/>
       </StackPanel>
     </StackPanel>
   </Border>

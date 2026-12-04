@@ -22,6 +22,9 @@ if (Test-Path $feed) {
     Check ($j.pid -eq $s.Id) "feed pid is the sampler's ($($j.pid) vs $($s.Id))"
     Check ($age -lt 5) "feed is fresh ($([math]::Round($age,1)) s old)"
     Check (@($j.apps).Count -ge 5) "feed lists apps ($(@($j.apps).Count))"
+    Check ([string]$j.machine.cpuName -ne '') "feed names the CPU ('$($j.machine.cpuName)')"
+    Check ($j.machine.cpuThreads -gt 0) "feed counts CPU threads ($($j.machine.cpuThreads))"
+    Write-Host "     machine: $($j.machine | ConvertTo-Json -Compress -Depth 4)"
 }
 $hist = @(Get-ChildItem (Join-Path $dataDir 'history') -Filter '*.jsonl' -ErrorAction SilentlyContinue)
 Check ($hist.Count -ge 1 -and $hist[0].Length -gt 0) "history recorded ($($hist.Count) file(s))"

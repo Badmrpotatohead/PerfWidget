@@ -93,6 +93,8 @@ public sealed class Snapshot
     public string Bottleneck = "none";
     public double SelfCpuPct;
     public long RamUsed => RamTotal - RamAvail;
+    /// <summary>Hardware description, read once at startup (same object on every snapshot).</summary>
+    public MachineInfo Machine = new();
 
     // clocks & thermals
     /// <summary>CpuBaseMHz = 0 when unknown (Apple Silicon): clock-throttle checks are skipped.</summary>

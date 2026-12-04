@@ -44,7 +44,11 @@ public sealed class MainWindow : Window
     readonly StackPanel fullPanel = new() { Margin = new Thickness(0, 14, 0, 0) };
     readonly StackPanel appList = new();
     readonly TextBlock sortLabel = new() { HorizontalAlignment = HorizontalAlignment.Right, FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = Pal.Text2, Cursor = Pal.Hand, Text = "RAM · auto ▾" };
-    readonly TextBlock driveText = new() { FontSize = 10.5, Foreground = Pal.Dim, Margin = new Thickness(0, 12, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+    readonly TextBlock machineHeader = new() { Text = "MACHINE", FontSize = 10, FontWeight = FontWeight.SemiBold, Foreground = Pal.Dim, Margin = new Thickness(0, 14, 0, 3), Background = Pal.Clear };
+    readonly StackPanel machinePanel = new();
+    readonly SpecRow specCpu = new("CPU"), specRam = new("RAM"), specGpu = new("GPU");
+    readonly Dictionary<string, SpecRow> driveRows = new();
+    List<string> shownDrives = new();
     readonly Button compactBtn, hideBtn;
     readonly Grid headerGrid = new() { Background = Pal.Clear };
 
@@ -87,7 +91,11 @@ public sealed class MainWindow : Window
         ToolTip.SetTip(sortLabel, "Click to change what apps are ranked by. Auto follows whatever is under pressure right now.");
         fullPanel.Children.Add(appsHeader);
         fullPanel.Children.Add(appList);
-        fullPanel.Children.Add(driveText);
+        fullPanel.Children.Add(machineHeader);
+        fullPanel.Children.Add(machinePanel);
+        machinePanel.Children.Add(specCpu.Root);
+        machinePanel.Children.Add(specRam.Root);
+        machinePanel.Children.Add(specGpu.Root);
 
         shell = new Border
         {
@@ -450,7 +458,7 @@ public sealed class MainWindow : Window
             string.Join(",  ", s.Groups.OrderByDescending(g => g.IoBps).Take(3).Select(g => $"{g.Name} {Fmt.Rate(g.IoBps)}")));
 
         RenderApps(s);
-        RenderDrives(s);
+        RenderMachine(s);
         UpdateTray(level, top?.Text ?? "PerfWidget: all clear");
     }
 
@@ -492,22 +500,32 @@ public sealed class MainWindow : Window
         }
     }
 
-    void RenderDrives(Snapshot s)
+    void RenderMachine(Snapshot s)
     {
-        var inl = new InlineCollection { new Run("Free  ") { Foreground = Pal.Dim } };
-        bool first = true;
+        specCpu.Set(MachineText.Cpu(s), MachineText.CpuClock(s));
+        specCpu.SetTip(MachineText.CpuTip(s));
+        specRam.Set(MachineText.Ram(s));
+        specRam.SetTip(MachineText.RamTip(s));
+        specGpu.Set(MachineText.Gpu(s));
+        specGpu.SetTip(s.GpuName + (s.VramTotal > 0 ? $"\n{Fmt.Bytes(s.VramTotal)} of video memory" : ""));
+        ToolTip.SetTip(machineHeader, MachineText.FooterTip(s));
+
+        var names = s.Drives.Select(d => d.Name).ToList();
+        if (!names.SequenceEqual(shownDrives))
+        {
+            while (machinePanel.Children.Count > 3) machinePanel.Children.RemoveAt(3);
+            foreach (var n in names)
+            {
+                if (!driveRows.TryGetValue(n, out var row)) driveRows[n] = row = new SpecRow(n, bar: true);
+                machinePanel.Children.Add(row.Root);
+            }
+            shownDrives = names;
+        }
         foreach (var d in s.Drives)
         {
-            double pctFree = d.Total > 0 ? 100.0 * d.Free / d.Total : 100;
-            if (!first) inl.Add(new Run("   "));
-            first = false;
-            inl.Add(new Run(d.Name + " ") { Foreground = Pal.Dim });
-            inl.Add(new Run(Fmt.Bytes(d.Free)) { Foreground = pctFree < 5 ? Pal.Red : pctFree < 10 ? Pal.Amber : Pal.Text2 });
+            var row = driveRows[d.Name];
+            row.SetDrive(MachineText.DriveUsedPct(d), MachineText.DriveLevel(d), Fmt.Bytes(d.Free), MachineText.DriveRest(d));
+            row.SetTip(MachineText.DriveTip(s, d));
         }
-        driveText.Inlines = inl;
-        string swapWord = s.Platform == "windows" ? "page file" : "swap";
-        ToolTip.SetTip(driveText,
-            string.Join("\n", s.Drives.Select(d => $"{d.Name}  {Fmt.Bytes(d.Free)} free of {Fmt.Bytes(d.Total)}" + (d.HasPagefile ? $"  ({swapWord})" : ""))) +
-            $"\n\n{s.ProcessCount} processes  ·  {s.ThreadCount:N0} threads  ·  this monitor uses {s.SelfCpuPct:0.0}% CPU");
     }
 }
