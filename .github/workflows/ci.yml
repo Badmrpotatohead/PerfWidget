@@ -1,8 +1,11 @@
 name: ci
 
 on:
+  # One run per change: pull requests run CI for their branch, pushes only for main and release tags.
+  # (Pushing every branch as well ran each PR twice. GitHub's macOS runners have been dropping queued jobs
+  # after ~15 min without starting them, and every extra macOS job was another failure email.)
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['sampler-v*']
   pull_request:
   workflow_dispatch:
@@ -79,11 +82,14 @@ jobs:
             now.json
             dump.txt
 
+  # Packaging is only needed for a release (or by hand); skipping it on ordinary pushes keeps macOS jobs to one per run.
   package:
     name: package ${{ matrix.rid }}
     needs: sample
+    if: startsWith(github.ref, 'refs/tags/sampler-v') || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
+      max-parallel: 1  # one macOS job at a time (queued macOS jobs have been dropped)
       matrix:
         include:
           - { os: macos-latest, rid: osx-arm64 }
