@@ -99,6 +99,75 @@ sealed class ResourceRow
     public void SetTip(string tip) => Root.ToolTip = tip;
 }
 
+/// <summary>A line of the MACHINE section: LABEL  [optional fill bar]  text  value. Static facts, so no sparkline.</summary>
+sealed class SpecRow
+{
+    const double BarW = 120, BarH = 6;
+    public readonly Grid Root = new() { Height = 20, Background = Brushes.Transparent };
+    readonly TextBlock label, text = new(), value = new();
+    readonly Rectangle? fill;
+
+    public SpecRow(string name, bool bar = false)
+    {
+        Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
+        if (bar) Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(BarW + 8) });
+        Root.ColumnDefinitions.Add(new ColumnDefinition());
+        Root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        label = new TextBlock { Text = name, Foreground = Theme.Dim, FontSize = 10.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Root.Children.Add(label);
+
+        int col = 1;
+        if (bar)
+        {
+            var track = new Grid { Width = BarW, Height = BarH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            track.Children.Add(new Rectangle { RadiusX = 2, RadiusY = 2, Fill = Theme.Track });
+            fill = new Rectangle { RadiusX = 2, RadiusY = 2, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+            track.Children.Add(fill);
+            Grid.SetColumn(track, 1);
+            Root.Children.Add(track);
+            col = 2;
+        }
+
+        text.FontSize = 11.5;
+        text.Foreground = Theme.Text2;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        Typography.SetNumeralAlignment(text, FontNumeralAlignment.Tabular);
+        Grid.SetColumn(text, col);
+        Root.Children.Add(text);
+
+        value.FontSize = 11.5;
+        value.Foreground = Theme.Text2;
+        value.Margin = new Thickness(8, 0, 0, 0);
+        value.VerticalAlignment = VerticalAlignment.Center;
+        Typography.SetNumeralAlignment(value, FontNumeralAlignment.Tabular);
+        Grid.SetColumn(value, col + 1);
+        Root.Children.Add(value);
+    }
+
+    public void Set(string t, string v = "")
+    {
+        if (text.Text != t) text.Text = t;
+        if (value.Text != v) value.Text = v;
+    }
+
+    /// <summary>Drive line: bar = used share, free amount coloured when the drive is nearly full.</summary>
+    public void SetDrive(double usedPct, int level, string free, string rest)
+    {
+        if (fill != null)
+        {
+            fill.Width = BarW * Math.Clamp(double.IsFinite(usedPct) ? usedPct : 0, 0, 100) / 100;
+            fill.Fill = level > 0 ? Theme.Sev(level) : Theme.Spark;
+        }
+        text.Inlines.Clear();
+        text.Inlines.Add(new Run(free) { Foreground = level > 0 ? Theme.Sev(level) : Theme.Text2 });
+        text.Inlines.Add(new Run(rest) { Foreground = Theme.Dim });
+    }
+
+    public void SetTip(string tip) { if (!Equals(Root.ToolTip, tip)) Root.ToolTip = tip; }
+}
+
 /// <summary>An app in the list: name, one number (whatever the list is ranked by), share bar behind. Click to expand.</summary>
 sealed class AppRow
 {
@@ -236,6 +305,9 @@ public partial class MainWindow : Window
     readonly ResourceRow cpuRow = new("CPU"), ramRow = new("RAM"), swapRow = new("SWAP"), gpuRow = new("GPU"), diskRow = new("DISK");
     readonly Dictionary<string, AppRow> appRows = new();
     List<string> shownKeys = new();
+    readonly SpecRow specCpu = new("CPU"), specRam = new("RAM"), specGpu = new("GPU");
+    readonly Dictionary<string, SpecRow> driveRows = new();
+    List<string> shownDrives = new();
     static readonly string[] SortCycle = { "auto", "cpu", "ram", "gpu", "io" };
     static readonly Dictionary<string, string> MetricLabel = new() { ["cpu"] = "CPU", ["ram"] = "RAM", ["gpu"] = "GPU", ["io"] = "I/O" };
     string sortMode = "auto";
@@ -250,6 +322,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         foreach (var r in new[] { cpuRow, ramRow, swapRow, gpuRow, diskRow }) ResourcePanel.Children.Add(r.Root);
         BuildMenu();
+        MachinePanel.Children.Add(specCpu.Root);
+        MachinePanel.Children.Add(specRam.Root);
+        MachinePanel.Children.Add(specGpu.Root);
         BuildTray();
         PlaceWindow();
         ApplySettings();
@@ -556,7 +631,7 @@ public partial class MainWindow : Window
             string.Join(",  ", s.Groups.OrderByDescending(g => g.IoBps).Take(3).Select(g => $"{g.Name} {Fmt.Rate(g.IoBps)}")));
 
         RenderApps(s);
-        RenderDrives(s);
+        RenderMachine(s);
         UpdateTray(level, top?.Text ?? "PerfWidget: all clear");
     }
 
@@ -598,24 +673,32 @@ public partial class MainWindow : Window
         }
     }
 
-    void RenderDrives(Snapshot s)
+    void RenderMachine(Snapshot s)
     {
-        DriveText.Inlines.Clear();
-        DriveText.Inlines.Add(new Run("Free  ") { Foreground = Theme.Dim });
-        bool firstDrive = true;
+        specCpu.Set(MachineText.Cpu(s), MachineText.CpuClock(s));
+        specCpu.SetTip(MachineText.CpuTip(s));
+        specRam.Set(MachineText.Ram(s));
+        specRam.SetTip(MachineText.RamTip(s));
+        specGpu.Set(MachineText.Gpu(s));
+        specGpu.SetTip($"{s.GpuName}" + (s.VramTotal > 0 ? $"\n{Fmt.Bytes(s.VramTotal)} of video memory" : ""));
+        MachineHeader.ToolTip = MachineText.FooterTip(s);
+
+        var names = s.Drives.Select(d => d.Name).ToList();
+        if (!names.SequenceEqual(shownDrives))
+        {
+            while (MachinePanel.Children.Count > 3) MachinePanel.Children.RemoveAt(3);
+            foreach (var n in names)
+            {
+                if (!driveRows.TryGetValue(n, out var row)) driveRows[n] = row = new SpecRow(n, bar: true);
+                MachinePanel.Children.Add(row.Root);
+            }
+            shownDrives = names;
+        }
         foreach (var d in s.Drives)
         {
-            double pctFree = d.Total > 0 ? 100.0 * d.Free / d.Total : 100;
-            if (!firstDrive) DriveText.Inlines.Add(new Run("   "));
-            firstDrive = false;
-            DriveText.Inlines.Add(new Run(d.Name + " ") { Foreground = Theme.Dim });
-            DriveText.Inlines.Add(new Run(Fmt.Bytes(d.Free))
-            {
-                Foreground = pctFree < 5 ? Theme.Red : pctFree < 10 ? Theme.Amber : Theme.Text2,
-            });
+            var row = driveRows[d.Name];
+            row.SetDrive(MachineText.DriveUsedPct(d), MachineText.DriveLevel(d), Fmt.Bytes(d.Free), MachineText.DriveRest(d));
+            row.SetTip(MachineText.DriveTip(s, d));
         }
-        DriveText.ToolTip =
-            string.Join("\n", s.Drives.Select(d => $"{d.Name}  {Fmt.Bytes(d.Free)} free of {Fmt.Bytes(d.Total)}" + (d.HasPagefile ? "  (page file)" : ""))) +
-            $"\n\n{s.ProcessCount} processes  ·  {s.ThreadCount:N0} threads  ·  this monitor uses {s.SelfCpuPct:0.0}% CPU";
     }
 }

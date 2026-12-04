@@ -91,6 +91,80 @@ sealed class ResourceRow
     public void SetTip(string tip) => ToolTip.SetTip(Root, tip);
 }
 
+/// <summary>A line of the MACHINE section: LABEL  [optional fill bar]  text  value. Static facts, so no sparkline.</summary>
+sealed class SpecRow
+{
+    const double BarW = 120, BarH = 6;
+    public readonly Grid Root = new() { Height = 20, Background = Pal.Clear };
+    readonly TextBlock text = new(), value = new();
+    readonly Rectangle? fill;
+    string tipText = "";
+
+    public SpecRow(string name, bool bar = false)
+    {
+        Root.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(46)));
+        if (bar) Root.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(BarW + 8)));
+        Root.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        Root.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+
+        Root.Children.Add(new TextBlock { Text = name, Foreground = Pal.Dim, FontSize = 10.5, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+
+        int col = 1;
+        if (bar)
+        {
+            var track = new Grid { Width = BarW, Height = BarH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            track.Children.Add(new Rectangle { RadiusX = 2, RadiusY = 2, Fill = Pal.Track });
+            fill = new Rectangle { RadiusX = 2, RadiusY = 2, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+            track.Children.Add(fill);
+            Grid.SetColumn(track, 1);
+            Root.Children.Add(track);
+            col = 2;
+        }
+
+        text.FontSize = 11.5;
+        text.Foreground = Pal.Text2;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        Grid.SetColumn(text, col);
+        Root.Children.Add(text);
+
+        value.FontSize = 11.5;
+        value.Foreground = Pal.Text2;
+        value.Margin = new Thickness(8, 0, 0, 0);
+        value.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(value, col + 1);
+        Root.Children.Add(value);
+    }
+
+    public void Set(string t, string v = "")
+    {
+        if (text.Text != t) text.Text = t;
+        if (value.Text != v) value.Text = v;
+    }
+
+    /// <summary>Drive line: bar = used share, free amount coloured when the drive is nearly full.</summary>
+    public void SetDrive(double usedPct, int level, string free, string rest)
+    {
+        if (fill != null)
+        {
+            fill.Width = BarW * Math.Clamp(double.IsFinite(usedPct) ? usedPct : 0, 0, 100) / 100;
+            fill.Fill = level > 0 ? Pal.Sev(level) : Pal.Spark;
+        }
+        text.Inlines = new InlineCollection
+        {
+            new Run(free) { Foreground = level > 0 ? Pal.Sev(level) : Pal.Text2 },
+            new Run(rest) { Foreground = Pal.Dim },
+        };
+    }
+
+    public void SetTip(string tip)
+    {
+        if (tip == tipText) return;
+        tipText = tip;
+        ToolTip.SetTip(Root, tip);
+    }
+}
+
 /// <summary>An app in the list: name, one number (whatever the list is ranked by), share bar behind. Click to expand.</summary>
 sealed class AppRow
 {

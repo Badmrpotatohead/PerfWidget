@@ -41,7 +41,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
   - Click the ranking label to cycle through CPU / RAM / GPU / I/O / auto.
   - Click an app to see its processes, each with a short description from its command line (`renderer`, `server.js`, `--type=gpu-process`…).
   - Hover a process for its full command line.
-- **Free space** per drive at the bottom.
+- **Machine** at the bottom: CPU model with cores, threads and its clock right now; memory size, type and speed (for example `128 GB DDR4-2933 · 4 × 32 GB`), with each module in the tooltip; the GPU and its video memory; and one line per drive with a bar of used space and the free space (amber under 10% free, red under 5%). Memory type and speed come from Windows; macOS and Linux show the size only.
 
 ## What it detects
 
@@ -78,6 +78,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
 - Schema `v: 1`:
   - `t` (UTC), `intervalSec` and `exe` (the widget's path, for running `--history`). Treat the feed as stale once `t` is more than ~10 s old, which means the widget is closed.
   - `verdict` {severity 0–3, title, detail, bottleneck} and `issues[]` {severity, resource, title, detail}. Severity 1 is a note (one busy core): it appears in `issues[]` but never sets the verdict or bottleneck; 2 is a warning, 3 critical.
+  - `machine` {cpuName, cpuCores, cpuThreads, cpuRatedMhz, ramInstalledBytes, ramType, ramMts, ramSticks[] {slot, bytes, maker, part, ratedMts, runningMts}}: read once at startup; 0 or "" where the OS doesn't say.
   - `cpu` {pct, mhz, baseMhz, perfLimitPct, tempC, processes, threads}.
   - `memory` {totalBytes, usedBytes, pct, commitBytes, commitLimitBytes, pagefile…, pagingInBps}.
   - `gpu` {pct, vram…, tempC, powerW, powerLimitW, clockMhz, throttle}.

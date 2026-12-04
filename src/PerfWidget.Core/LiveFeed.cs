@@ -75,6 +75,31 @@ public static class LiveFeed
             }
             w.WriteEndArray();
 
+            // hardware, read once at startup (0 / "" = the OS doesn't say)
+            var m = s.Machine;
+            w.WriteStartObject("machine");
+            w.WriteString("cpuName", m.CpuName);
+            w.WriteNumber("cpuCores", m.CpuCores);
+            w.WriteNumber("cpuThreads", m.CpuThreads);
+            w.WriteNumber("cpuRatedMhz", R(m.CpuRatedMHz, 0));
+            w.WriteNumber("ramInstalledBytes", m.RamInstalled);
+            w.WriteString("ramType", m.RamType);
+            w.WriteNumber("ramMts", m.RamMTs);
+            w.WriteStartArray("ramSticks");
+            foreach (var st in m.Sticks)
+            {
+                w.WriteStartObject();
+                w.WriteString("slot", st.Slot);
+                w.WriteNumber("bytes", st.Bytes);
+                w.WriteString("maker", st.Maker);
+                w.WriteString("part", st.Part);
+                w.WriteNumber("ratedMts", st.RatedMTs);
+                w.WriteNumber("runningMts", st.RunningMTs);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+
             w.WriteStartObject("cpu");
             w.WriteNumber("pct", R(s.CpuPct));
             w.WriteNumber("logical", s.LogicalCpus);

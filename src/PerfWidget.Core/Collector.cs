@@ -30,6 +30,8 @@ public sealed class Collector : IDisposable
 
     public IPlatform Platform => os;
     public string? CpuTempSource => os.CpuTempSource;
+    /// <summary>CPU model, memory size/type/speed: read once, attached to every snapshot.</summary>
+    public readonly MachineInfo Machine;
 
     public Collector() : this(Platforms.Create()) { }
 
@@ -37,6 +39,7 @@ public sealed class Collector : IDisposable
     {
         os = platform;
         rules = platform.Rules;
+        Machine = MachineInfo.Read();
         Sample(); // establishes the baseline for every delta
         primed = true;
     }
@@ -113,6 +116,7 @@ public sealed class Collector : IDisposable
         var s = new Snapshot
         {
             Platform = os.Name,
+            Machine = Machine,
             LogicalCpus = ncpu,
             ProcessCount = procs.Count,
             ThreadCount = procs.Sum(p => p.Threads),

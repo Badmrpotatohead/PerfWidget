@@ -254,6 +254,23 @@ static unsafe class MacNative
         return len switch { 8 => v, 4 => (int)v, _ => null }; // little-endian: a 4-byte answer is the low half
     }
 
+    /// <summary>A string sysctl by name ("machdep.cpu.brand_string"). Null on failure.</summary>
+    public static string? SysctlString(string name)
+    {
+        var z = Z(name);
+        nuint len = 0;
+        fixed (byte* n = z)
+        {
+            if (sysctlbyname(n, null, &len, null, 0) != 0 || len == 0 || len > 4096) return null;
+            var b = new byte[(int)len];
+            fixed (byte* p = b)
+            {
+                if (sysctlbyname(n, p, &len, null, 0) != 0) return null;
+                return CString(p, (int)len).Trim();
+            }
+        }
+    }
+
     public static bool SysctlStruct<T>(byte[] name, out T value) where T : unmanaged
     {
         T v = default;
