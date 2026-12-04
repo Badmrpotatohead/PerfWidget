@@ -148,3 +148,10 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 **Commit:** 2ba622c (merged as 6b18588, PR #4)
 **Files changed:** src/PerfWidget.Core/MachineInfo.cs (new), Collector.cs, Model.cs, LiveFeed.cs, Mac/MacNative.cs, src/PerfWidget.Wpf/MainWindow.xaml(.cs), src/PerfWidget.App/MainWindow.cs, Widgets.cs, scripts/check-feed.ps1, README.md
 **Notes:** Replaces the free-space footer with a MACHINE section (CPU model/cores/clock, RAM size/type/speed and modules, GPU/VRAM, per-drive used bar and free space). Specs read once at startup; live feed gains "machine". Memory type/speed are Windows-only. The Avalonia build has built-in COM off, so on Windows it uses a registry fallback (CPU name only). CI macOS jobs sat unassigned for 15 min twice (no runner); third re-run passed. Orbit's bundled sampler (v1.2.0) won't report "machine" until a new sampler-v tag release.
+
+## PROMPT #12 — CI: one run per change, package only for releases
+**Status:** ✅ Shipped
+**Date:** 2026-12-04
+**Commit:** 72c30d8 (PR #5)
+**Files changed:** .github/workflows/ci.yml
+**Notes:** All 6 PerfWidget CI failures since Dec 3 were macOS jobs GitHub never started (queued ~15 min, cancelled, 0 steps). Push now triggers only on main and sampler tags (PRs run once via pull_request); packaging runs only on sampler-v tags or manual dispatch, max-parallel 1. Ordinary runs now have a single macOS job. PR #5's own run: one run, all three platforms passed, packaging skipped.
