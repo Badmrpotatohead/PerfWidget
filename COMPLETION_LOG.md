@@ -141,3 +141,10 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 - Verified on Windows: Core, Wpf, App and Sampler build with 0 errors. The republished widget was restarted and watched in live.json: "All clear" at 40–60% load, with "vite is using one full core · started by Claude" as a severity-1 note. A window capture shows the headline "All clear", a green CPU bar at 51%, "Claude using 1 core" on the CPU line and a grey "1 core busy" tag.
 - The macOS/Linux window (PerfWidget.App) got the same change and compiles. It was not run on a Mac or Linux machine here; the PR's CI covers those builds.
 - No test project exists in this repo.
+
+## PROMPT #11 — Machine section: CPU, memory speed, GPU, drives
+**Status:** ✅ Shipped
+**Date:** 2026-12-04
+**Commit:** 2ba622c (merged as 6b18588, PR #4)
+**Files changed:** src/PerfWidget.Core/MachineInfo.cs (new), Collector.cs, Model.cs, LiveFeed.cs, Mac/MacNative.cs, src/PerfWidget.Wpf/MainWindow.xaml(.cs), src/PerfWidget.App/MainWindow.cs, Widgets.cs, scripts/check-feed.ps1, README.md
+**Notes:** Replaces the free-space footer with a MACHINE section (CPU model/cores/clock, RAM size/type/speed and modules, GPU/VRAM, per-drive used bar and free space). Specs read once at startup; live feed gains "machine". Memory type/speed are Windows-only. The Avalonia build has built-in COM off, so on Windows it uses a registry fallback (CPU name only). CI macOS jobs sat unassigned for 15 min twice (no runner); third re-run passed. Orbit's bundled sampler (v1.2.0) won't report "machine" until a new sampler-v tag release.
