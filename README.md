@@ -27,7 +27,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
   - Green = all clear, amber = warning, red = critical.
   - Up to two more alerts are listed underneath.
   - Alerts use a 5-second average, so brief spikes don't fire them.
-- **Five resource lines**: bar with a 60-second sparkline, then %, then the biggest user. Hover any line for the full detail (clocks, temperatures, top 4 apps, page file…).
+- **Six resource lines**: bar with a 60-second sparkline, then %, then the biggest user. Hover any line for the full detail (clocks, temperatures, top 4 apps, page file…).
 
   | Line | Bar shows | Next to it |
   |------|-----------|------------|
@@ -36,6 +36,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
   | SWAP | commit (RAM + page file reserved) | page file used, or red "swapping N MB/s" when RAM is full and Windows is paging |
   | GPU  | busiest engine | GPU temperature, top app |
   | DISK | busiest physical disk's active time | that disk and its throughput |
+  | NET  | share of the link in use (all adapters with a gateway) | OK / SLOW / DOWN, download and upload speed, latency to public resolvers; "slow DNS" when a name lookup takes 0.5 s or more twice in a row |
 
 - **Top apps**: one number per app, ranked by whatever is under pressure (CPU when CPU is the problem, RAM otherwise…).
   - Click the ranking label to cycle through CPU / RAM / GPU / I/O / auto.
@@ -98,7 +99,8 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
 ## Temperatures
 
 - **GPU** (temperature, power, clocks, fan, throttle reasons): read from NVIDIA's NVML, which ships with the driver. No setup needed.
-- **CPU**: Windows has no driver-free way to read Ryzen temperatures. Install and run [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (it needs admin for its sensor driver). The widget picks up its sensors automatically within a minute.
+- **CPU**: Windows has no driver-free way to read Ryzen temperatures. Install and run [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) as administrator. The widget reads it from LibreHardwareMonitor's Remote Web Server (Options > Remote Web Server > Run, `http://127.0.0.1:8085/data.json`; current versions) or, for versions before 0.9.5, its WMI sensors. It picks them up within a minute.
+- **Internet** (NET row): speed comes from the adapters' byte counters; "online" means a TCP connect to 1.1.1.1 / 8.8.8.8 / 9.9.9.9 on port 443 succeeded in the last 10 s (nothing is sent); DNS time is a lookup of a random uncached name through the system resolver. The live feed carries it as `net`.
 - **CPU clock speed and firmware throttling** work without it.
 
 ## Grouping rules

@@ -91,6 +91,14 @@ public sealed class Snapshot
     /// <summary>Issues that are real problems (warning or critical), worst first. Notes are left out.</summary>
     public List<Issue> Warnings => Issues.FindAll(i => i.Severity >= 2);
     public string Bottleneck = "none";
+    /// <summary>Internet: NetLink = an adapter with a gateway is up; NetOnline = a probe to public addresses succeeded recently.</summary>
+    public bool NetLink = true, NetOnline = true;
+    public string NetName = "", NetKind = "";
+    /// <summary>Bytes/s through the active adapter, and its link speed in bits/s (0 = unknown).</summary>
+    public double NetDownBps, NetUpBps, NetLinkBps;
+    public int? NetLatencyMs, NetDnsMs;
+    /// <summary>Name lookups were slow (>= 0.5 s) on two probes in a row.</summary>
+    public bool NetDnsSlow;
     public double SelfCpuPct;
     public long RamUsed => RamTotal - RamAvail;
     /// <summary>Hardware description, read once at startup (same object on every snapshot).</summary>
