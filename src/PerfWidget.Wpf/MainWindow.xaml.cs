@@ -76,7 +76,8 @@ sealed class ResourceRow
         Root.Children.Add(extra);
     }
 
-    public void Update(double pct, string extraText, bool highlight = false, Brush? extraBrush = null, string? valueText = null, Brush? valueBrush = null)
+    public void Update(double pct, string extraText, bool highlight = false, Brush? extraBrush = null, string? valueText = null, Brush? valueBrush = null,
+        string? leadText = null, Brush? leadBrush = null)
     {
         pct = Math.Clamp(double.IsFinite(pct) ? pct : 0, 0, 100);
         Array.Copy(hist, 1, hist, 0, hist.Length - 1);
@@ -93,8 +94,15 @@ sealed class ResourceRow
 
         value.Text = valueText ?? $"{pct:0}%";
         value.Foreground = valueBrush ?? Theme.Text;
-        extra.Text = extraText;
         extra.Foreground = extraBrush ?? (highlight ? Theme.Text : Theme.Text2);
+        if (leadText != null)
+        {
+            // a coloured lead (e.g. the CPU temperature) in front of the normal text
+            extra.Inlines.Clear();
+            extra.Inlines.Add(new Run(leadText) { Foreground = leadBrush ?? extra.Foreground, FontWeight = leadBrush != null ? FontWeights.SemiBold : FontWeights.Normal });
+            extra.Inlines.Add(new Run(extraText));
+        }
+        else extra.Text = extraText;
     }
 
     public void SetTip(string tip) => Root.ToolTip = tip;
@@ -577,12 +585,16 @@ public partial class MainWindow : Window
         var cpuTop = TopBy(s, g => g.CpuPct);
         string cpuWho = pinned != null && s.CpuPct < 75 ? $"{pinned.MaxThreadLabel} using 1 core"
             : cpuTop != null && cpuTop.CpuPct >= 1 ? $"{cpuTop.Name}  {Fmt.Pct(cpuTop.CpuPct)}" : "idle";
-        cpuRow.Update(s.CpuPct, (s.CpuTemp is double ct ? $"{ct:0}°C  ·  " : "") + cpuWho,
-            s.Bottleneck == "cpu", null);
+        // temperature turns red once the log shows it at 90°C or more for an extended stretch
+        bool heatSustained = s.CpuTempHotSecs >= Collector.HotExtendedSecs;
+        cpuRow.Update(s.CpuPct, cpuWho, s.Bottleneck == "cpu", null,
+            leadText: s.CpuTemp is double ct ? $"{ct:0}°C  ·  " : "", leadBrush: heatSustained ? Theme.Red : null);
         cpuRow.SetTip(
             $"CPU  {s.CpuPct:0}% of all {s.LogicalCpus} threads\n" +
             $"Clock {s.CpuMHz / 1000:0.00} GHz (base {s.CpuBaseMHz / 1000:0.00})  ·  firmware limit {s.CpuPerfLimit:0}%\n" +
-            (s.CpuTemp is double t ? $"Temperature {t:0}°C (via {tempSource})\n" : "Temperature: not available. Run LibreHardwareMonitor and it shows up here.\n") +
+            (s.CpuTemp is double t ? $"Temperature {t:0}°C (via {tempSource})" +
+                (heatSustained ? $"  ·  at {Collector.HotC:0}°C or more for {s.CpuTempHotSecs / 60:0.#} min" : "") + "\n"
+                : "Temperature: not available. Run LibreHardwareMonitor and it shows up here.\n") +
             "\nTop:  " + string.Join(",  ", s.Groups.OrderByDescending(g => g.CpuPct).Take(4).Select(g => $"{g.Name} {Fmt.Pct(g.CpuPct)}")) +
             (pinned != null ? $"\n\nOne core busy ({pinned.MaxThreadPct:0}% of 1 of {s.LogicalCpus} threads), started by {pinned.Name}:\n{pinned.MaxThreadProc}" : ""));
 

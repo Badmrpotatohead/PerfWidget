@@ -126,11 +126,39 @@ public sealed class Collector : IDisposable
         };
         os.FillSystem(s, procs, dt);
         try { net.Fill(s); } catch { }
+        TrackHeat(s, stamp);
 
         s.Groups = Group(procs);
         TrackRam(s.Groups);
         BuildIssues(s);
         return s;
+    }
+
+    /// <summary>Sustained-heat clock: starts when the CPU reaches HotC, resets only after it falls under ClearC.</summary>
+    public const double HotC = 90, ClearC = 88, HotExtendedSecs = 120;
+    long hotSince;
+    bool heatSeeded;
+
+    void TrackHeat(Snapshot s, long stamp)
+    {
+        if (!heatSeeded)
+        {
+            heatSeeded = true;
+            // Pick up a hot streak that began before this process started, from the on-disk history.
+            if (s.CpuTemp is double t0 && t0 >= ClearC)
+            {
+                try
+                {
+                    double secs = HistoryLog.HotRunSeconds(DateTime.Now, ClearC);
+                    if (secs > 0) hotSince = stamp - (long)(secs * Stopwatch.Frequency);
+                }
+                catch { }
+            }
+        }
+        if (s.CpuTemp is not double t) { hotSince = 0; return; }
+        if (t >= HotC && hotSince == 0) hotSince = stamp;
+        else if (t < ClearC) hotSince = 0;
+        s.CpuTempHotSecs = hotSince == 0 ? 0 : (stamp - hotSince) / (double)Stopwatch.Frequency;
     }
 
     /// <summary>Once a minute, remember each sizeable app's RAM so slow leaks can be spotted.</summary>
@@ -374,7 +402,10 @@ public sealed class Collector : IDisposable
                     $"CPU {cpuA:0}% overall · 1 of {ncpu} threads busy" + (g.MaxThreadLabel != g.Name ? $" · started by {g.Name}" : ""));
 
         // cpu clocks / heat
-        if (s.CpuTemp is double ct && ct >= 89)
+        if (s.CpuTempHotSecs >= HotExtendedSecs && s.CpuTemp is double hot)
+            Add(3, "cpu", $"CPU over {HotC:0}°C for {s.CpuTempHotSecs / 60:0} min",
+                $"now {hot:0}°C · running this hot for a long stretch, check cooling or what is keeping it busy");
+        else if (s.CpuTemp is double ct && ct >= 89)
             Add(ct >= 95 ? 3 : 2, "cpu", $"CPU at {ct:0}°C", "at its thermal limit, clocks will drop");
         if (thermalA >= 2.5)
             Add(3, "cpu", "Overheating", "the system reports a critical thermal state · it is slowing everything down hard");

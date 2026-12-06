@@ -49,7 +49,7 @@ Layout: `src/PerfWidget.Core` is shared and holds the collector, grouping, alert
 - CPU maxed, RAM full, swapping, virtual memory exhaustion, GPU maxed, VRAM full, disk saturated, low disk space (critical when it's the page-file drive).
 - **One program using a full core**: one thread pinned at ≥90% of a core for 5 s. Total CPU looks low in this case, so Task Manager hides it. This is a note, not a warning: on a many-core machine one busy core leaves the rest free, so it is named on the CPU line and never becomes the verdict. It names the script or program that owns the thread ("rsim.mjs", "vite") and the app that started it.
 - **CPU throttling**: firmware capping clocks (thermal or power), or running below base clock under load.
-- **CPU temperature**: ≥ 89°C. Needs LibreHardwareMonitor running (see below).
+- **CPU temperature**: ≥ 89°C raises an amber warning. Once it has stayed at 90°C or more for 2 minutes (it resets only after dropping under 88°C) the verdict turns red ("CPU over 90°C for N min") and the temperature on the CPU line reads red. The streak is counted from the history log, so restarting the widget does not reset it. Needs LibreHardwareMonitor running (see below).
 - **GPU throttling**: NVIDIA thermal / hardware slowdown / power-brake reasons. The routine "power limit" and "reliability" limits are ignored.
 - **GPU hot**: within 3°C of its slowdown temperature.
 - **Memory creep**: an app that grew ≥ 1.5 GB over 30–60 min and is still at its peak (leak or runaway cache).

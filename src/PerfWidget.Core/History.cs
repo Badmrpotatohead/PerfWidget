@@ -103,6 +103,24 @@ public sealed class HistoryLog
         }
     }
 
+    /// <summary>
+    /// How long the CPU has been continuously at or above <paramref name="minC"/> according to the log (0 if the latest
+    /// line is old or cooler). Looks back at most an hour. Lets a restarted widget keep counting a long hot streak.
+    /// </summary>
+    public static double HotRunSeconds(DateTime now, double minC)
+    {
+        var lines = Read(now.AddHours(-1), now);
+        if (lines.Count == 0 || (now - lines[^1].T).TotalSeconds > 30) return 0;
+        DateTime start = now;
+        for (int i = lines.Count - 1; i >= 0; i--)
+        {
+            if (lines[i].CpuTemp is not double t || t < minC) break;
+            if (i < lines.Count - 1 && (lines[i + 1].T - lines[i].T).TotalSeconds > 30) break;
+            start = lines[i].T.AddSeconds(-WindowSec);
+        }
+        return Math.Max(0, (now - start).TotalSeconds);
+    }
+
     public static List<HistLine> Read(DateTime from, DateTime to)
     {
         var list = new List<HistLine>();
@@ -154,7 +172,14 @@ public sealed class HistoryLog
         Peak("Paging in", l => l.PageInMax, l => Fmt.Rate(l.PageInMax), l => Who(l, a => a.Ram, a => Fmt.Bytes(a.Ram)));
         Peak("GPU", l => l.GpuMax, l => $"{l.GpuMax:0}%  VRAM {Fmt.GB(l.Vram)} GB", l => Who(l, a => a.Gpu, a => $"{a.Gpu:0}%"));
         if (lines.Any(l => l.GpuTemp != null)) Peak("GPU temp", l => l.GpuTemp ?? 0, l => $"{l.GpuTemp:0}°C  {l.GpuW:0} W", l => "");
-        if (lines.Any(l => l.CpuTemp != null)) Peak("CPU temp", l => l.CpuTemp ?? 0, l => $"{l.CpuTemp:0}°C", l => "");
+        if (lines.Any(l => l.CpuTemp != null))
+        {
+            Peak("CPU temp", l => l.CpuTemp ?? 0, l => $"{l.CpuTemp:0}°C", l => "");
+            var temps = lines.Where(l => l.CpuTemp != null).ToList();
+            double Mins(Func<HistLine, bool> f) => temps.Count(f) * WindowSec / 60.0;
+            sb.AppendLine($"  {"",-12}avg {temps.Average(l => l.CpuTemp!.Value):0}°C · low {temps.Min(l => l.CpuTemp!.Value):0}°C · " +
+                $"over 90°C {Mins(l => l.CpuTemp >= 90):0.#} min · over 85°C {Mins(l => l.CpuTemp >= 85):0.#} min (of {temps.Count * WindowSec / 60.0:0} min logged)");
+        }
         else sb.AppendLine("  CPU temp    n/a (needs LibreHardwareMonitor running)");
         Peak("Disk", l => l.Disk, l => $"{l.DiskName} {l.Disk:0}% busy", l => Who(l, a => a.Io, a => Fmt.Rate(a.Io)));
         Peak("1 thread", l => l.Apps.Select(a => a.Thr).DefaultIfEmpty(0).Max(), l => $"{l.Apps.Max(a => a.Thr):0}% of a core", l => Who(l, a => a.Thr >= 50 ? a.Thr : 0, a => $"{a.Thr:0}%"));

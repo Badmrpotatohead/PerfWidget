@@ -108,6 +108,8 @@ public sealed class Snapshot
     /// <summary>CpuBaseMHz = 0 when unknown (Apple Silicon): clock-throttle checks are skipped.</summary>
     public double CpuMHz, CpuBaseMHz, CpuPerfLimit = 100;
     public double? CpuTemp;
+    /// <summary>Seconds the CPU has stayed at or above 90°C without dropping under 88°C (0 = not hot). Seeded from the history log at startup.</summary>
+    public double CpuTempHotSecs;
     /// <summary>OS thermal state when available: 0 nominal, 1 fair, 2 serious (throttling), 3 critical. macOS.</summary>
     public int? ThermalLevel;
     public double? GpuTemp, GpuSlowdownTemp, GpuPowerW, GpuPowerLimitW, GpuClockMHz, GpuMaxClockMHz, GpuFanPct;
