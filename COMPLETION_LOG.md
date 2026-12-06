@@ -166,6 +166,6 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 ## PROMPT #14 — Sustained CPU heat: red temperature + temperature digest in the history log
 **Status:** ✅ Shipped
 **Date:** 2026-12-06
-**Commit:** see PR (branch feat/sustained-heat)
+**Commit:** c4ab36a (merged as 5c90d0b, PR #7)
 **Files changed:** src/PerfWidget.Core/Model.cs, Collector.cs, History.cs, src/PerfWidget.Wpf/MainWindow.xaml.cs, README.md
 **Notes:** The history log already stored CPU temperature every 10 s (7 days kept), so no new log file. New: Snapshot.CpuTempHotSecs counts how long the CPU has been at 90 C or more (resets under 88 C). At 2 minutes the verdict turns red ("CPU over 90 C for N min") and the temperature on the CPU line turns red; the streak is seeded from the history log at startup (HistoryLog.HotRunSeconds), so a restart does not reset it. The history digest (menu "What happened in the last hour/24 hours", or --history) now shows average, low, and minutes over 90 C and 85 C. Verified: seed function returned 56.99 s against a 57 s streak found in the real log; a test build with 70 C / 5 s thresholds rendered the red headline and red temperature on screen; production build (90 C / 120 s) is deployed. Real log, 627 min on 2026-12-05/06: avg 80 C, low 70 C, 10.3 min over 90 C, 88 min over 85 C, longest unbroken run at or above 88 C about 1 min, so the red state has not fired on past data. The Avalonia (macOS/Linux) UI does not colour the temperature; the verdict issue still appears there.
