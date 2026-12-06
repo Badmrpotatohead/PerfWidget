@@ -18,6 +18,12 @@ public static class Fmt
     public static string Rate(double bps) => bps < KiB ? "0 KB/s" : Bytes(bps) + "/s";
     public static string Short(double bps) =>
         bps < 10 * KiB ? "–" : bps >= GiB ? $"{bps / GiB:0.0}G" : bps >= MiB ? $"{bps / MiB:0.#}M" : $"{bps / KiB:0}K";
+    /// <summary>Network speed the way ISPs quote it: megabits per second.</summary>
+    public static string Mbps(double bytesPerSec)
+    {
+        double bits = bytesPerSec * 8;
+        return bits >= 1e9 ? $"{bits / 1e9:0.0} Gb/s" : bits >= 1e7 ? $"{bits / 1e6:0} Mb/s" : bits >= 1e6 ? $"{bits / 1e6:0.0} Mb/s" : bits >= 1e3 ? $"{bits / 1e3:0} kb/s" : "0 kb/s";
+    }
     public static string Pct(double p) => p < 0.05 ? "–" : p < 10 ? $"{p:0.0}%" : $"{p:0}%";
 }
 
@@ -37,6 +43,9 @@ public static class Report
         if (s.CpuStallPct != null || s.MemStallPct != null || s.IoStallPct != null)
             sb.AppendLine($"Stalls (PSI some avg10): cpu {s.CpuStallPct:0.0}%  memory {s.MemStallPct:0.0}%  io {s.IoStallPct:0.0}%");
         sb.AppendLine($"GPU {s.GpuName} {s.GpuPct:0.0}%  VRAM {Fmt.Bytes(s.VramUsed)}{(s.VramTotal > 0 ? $" / {Fmt.Bytes(s.VramTotal)}" : " (shared with RAM)")}");
+        sb.AppendLine(s.NetLink
+            ? $"Network {s.NetKind} {s.NetName}: {(s.NetOnline ? "online" : "NOT ANSWERING")}  down {Fmt.Mbps(s.NetDownBps)}  up {Fmt.Mbps(s.NetUpBps)}  latency {(s.NetLatencyMs is int ms ? $"{ms} ms" : "n/a")}  dns {(s.NetDnsMs is int dm ? $"{dm} ms" : "n/a")}  link {(s.NetLinkBps > 0 ? Fmt.Mbps(s.NetLinkBps / 8) : "n/a")}"
+            : "Network: no connection");
         foreach (var d in s.Disks) sb.AppendLine($"Disk {d.Name}: busy {d.BusyPct:0}%  {Fmt.Rate(d.Bps)}");
         foreach (var d in s.Drives) sb.AppendLine($"Drive {d.Name}: free {Fmt.Bytes(d.Free)} of {Fmt.Bytes(d.Total)}{(d.HasPagefile ? $" [{swap}]" : "")}");
         sb.AppendLine($"Bottleneck: {s.Bottleneck}");

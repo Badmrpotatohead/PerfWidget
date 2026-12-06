@@ -24,6 +24,7 @@ public sealed class Collector : IDisposable
     readonly int ncpu = Environment.ProcessorCount;
     readonly int selfPid = Environment.ProcessId;
     readonly Dictionary<string, string> descCache = new();
+    readonly NetSampler net = new();
     Dictionary<string, (double cpu, double gpu, double io, double hf, double thr)> ema = new();
     readonly Queue<double[]> hist = new();
     bool primed;
@@ -124,6 +125,7 @@ public sealed class Collector : IDisposable
             SelfCpuPct = byPid.TryGetValue(selfPid, out var me) ? me.CpuPct : 0,
         };
         os.FillSystem(s, procs, dt);
+        try { net.Fill(s); } catch { }
 
         s.Groups = Group(procs);
         TrackRam(s.Groups);
@@ -318,6 +320,10 @@ public sealed class Collector : IDisposable
 
         var L = s.Issues;
         void Add(int sev, string res, string title, string detail) => L.Add(new Issue(sev, res, title, detail));
+        if (s.NetOnline && s.NetDnsSlow) Add(2, "net", "Slow name lookups",
+            $"DNS takes {s.NetDnsMs} ms per lookup, so sites load slowly or time out even though the connection is fine");
+        if (!s.NetOnline) Add(2, "net", s.NetLink ? "Internet not answering" : "No network connection",
+            s.NetLink ? $"{s.NetKind} {s.NetName} is connected but nothing outside responds" : "no adapter with a gateway is up");
 
         // memory
         bool pressureOnly = s.RamAlertsFromPressureOnly && s.MemoryPressure != null;
@@ -416,5 +422,5 @@ public sealed class Collector : IDisposable
         s.Bottleneck = L.FirstOrDefault(i => i.Severity >= 2 && i.Resource != "drive")?.Resource ?? "none";
     }
 
-    public void Dispose() => os.Dispose();
+    public void Dispose() { net.Dispose(); os.Dispose(); }
 }

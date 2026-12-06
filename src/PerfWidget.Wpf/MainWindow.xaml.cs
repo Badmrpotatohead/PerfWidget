@@ -76,7 +76,7 @@ sealed class ResourceRow
         Root.Children.Add(extra);
     }
 
-    public void Update(double pct, string extraText, bool highlight = false, Brush? extraBrush = null)
+    public void Update(double pct, string extraText, bool highlight = false, Brush? extraBrush = null, string? valueText = null, Brush? valueBrush = null)
     {
         pct = Math.Clamp(double.IsFinite(pct) ? pct : 0, 0, 100);
         Array.Copy(hist, 1, hist, 0, hist.Length - 1);
@@ -91,7 +91,8 @@ sealed class ResourceRow
             pts.Add(new Point(i * step, BarH - 1 - (BarH - 2) * hist[i] / 100));
         spark.Points = pts;
 
-        value.Text = $"{pct:0}%";
+        value.Text = valueText ?? $"{pct:0}%";
+        value.Foreground = valueBrush ?? Theme.Text;
         extra.Text = extraText;
         extra.Foreground = extraBrush ?? (highlight ? Theme.Text : Theme.Text2);
     }
@@ -302,7 +303,7 @@ sealed class AppRow
 public partial class MainWindow : Window
 {
     readonly Settings settings = Settings.Load();
-    readonly ResourceRow cpuRow = new("CPU"), ramRow = new("RAM"), swapRow = new("SWAP"), gpuRow = new("GPU"), diskRow = new("DISK");
+    readonly ResourceRow cpuRow = new("CPU"), ramRow = new("RAM"), swapRow = new("SWAP"), gpuRow = new("GPU"), diskRow = new("DISK"), netRow = new("NET");
     readonly Dictionary<string, AppRow> appRows = new();
     List<string> shownKeys = new();
     readonly SpecRow specCpu = new("CPU"), specRam = new("RAM"), specGpu = new("GPU");
@@ -320,7 +321,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        foreach (var r in new[] { cpuRow, ramRow, swapRow, gpuRow, diskRow }) ResourcePanel.Children.Add(r.Root);
+        foreach (var r in new[] { cpuRow, ramRow, swapRow, gpuRow, diskRow, netRow }) ResourcePanel.Children.Add(r.Root);
         BuildMenu();
         MachinePanel.Children.Add(specCpu.Root);
         MachinePanel.Children.Add(specRam.Root);
@@ -629,6 +630,24 @@ public partial class MainWindow : Window
             string.Join("\n", s.Disks.Where(d => d.BusyPct >= 1 || d.Bps > 0).OrderByDescending(d => d.BusyPct).Select(d => $"  {d.Name}  {d.BusyPct:0}%  {Fmt.Rate(d.Bps)}")) +
             "\n\nMost I/O (file + network + pipes, so it can exceed the disk rate):\n  " +
             string.Join(",  ", s.Groups.OrderByDescending(g => g.IoBps).Take(3).Select(g => $"{g.Name} {Fmt.Rate(g.IoBps)}")));
+
+        // NET: bar = share of the link in use (busier direction); value = OK / DOWN; text = speeds + latency.
+        double linkBytes = s.NetLinkBps / 8;
+        double netPct = linkBytes > 0 ? 100 * Math.Max(s.NetDownBps, s.NetUpBps) / linkBytes : 0;
+        bool netDown = !s.NetOnline;
+        netRow.Update(netDown ? 0 : netPct,
+            netDown ? (s.NetLink ? "internet not answering" : "no connection")
+                    : $"↓ {Fmt.Mbps(s.NetDownBps)}  ↑ {Fmt.Mbps(s.NetUpBps)}" + (s.NetLatencyMs is int ms ? $"  ·  {ms} ms" : "") + (s.NetDnsSlow ? "  ·  slow DNS" : ""),
+            highlight: netDown || s.NetDnsSlow, extraBrush: netDown ? Theme.Red : s.NetDnsSlow ? Theme.Amber : null,
+            valueText: netDown ? "DOWN" : s.NetDnsSlow ? "SLOW" : "OK", valueBrush: netDown ? Theme.Red : s.NetDnsSlow ? Theme.Amber : Theme.Green);
+        netRow.SetTip(netDown
+            ? (s.NetLink ? $"{s.NetKind} {s.NetName} is connected, but connections to public addresses (1.1.1.1, 8.8.8.8, 9.9.9.9) are failing.\nLikely the router, the modem, or your provider."
+                         : "No network adapter with a route to the internet is up.")
+            : $"Internet is answering{(s.NetLatencyMs is int l ? $" ({l} ms to the nearest of 1.1.1.1 / 8.8.8.8 / 9.9.9.9)" : "")}.\n" +
+              (s.NetDnsMs is int dn ? $"Name lookups (DNS): {dn} ms{(s.NetDnsSlow ? "  <- slow: sites will hang or fail to load. Check for a dead VPN adapter or a bad DNS server." : "")}\n" : "") +
+              $"Adapter: {s.NetKind} {s.NetName}{(s.NetLinkBps > 0 ? $", link speed {Fmt.Mbps(s.NetLinkBps / 8)}" : "")}\n" +
+              $"Now: down {Fmt.Mbps(s.NetDownBps)}, up {Fmt.Mbps(s.NetUpBps)} (everything through this adapter, not only the internet).\n\n" +
+              "Most I/O (file + network + pipes):\n  " + string.Join(",  ", s.Groups.OrderByDescending(g => g.IoBps).Take(3).Select(g => $"{g.Name} {Fmt.Rate(g.IoBps)}")));
 
         RenderApps(s);
         RenderMachine(s);

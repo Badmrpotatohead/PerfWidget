@@ -155,3 +155,10 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 **Commit:** 72c30d8 (PR #5)
 **Files changed:** .github/workflows/ci.yml
 **Notes:** All 6 PerfWidget CI failures since Dec 3 were macOS jobs GitHub never started (queued ~15 min, cancelled, 0 steps). Push now triggers only on main and sampler tags (PRs run once via pull_request); packaging runs only on sampler-v tags or manual dispatch, max-parallel 1. Ordinary runs now have a single macOS job. PR #5's own run: one run, all three platforms passed, packaging skipped.
+
+## PROMPT #13 — NET row (internet up/down, speed, latency, slow-DNS warning) + LibreHardwareMonitor web reader
+**Status:** ⚠️ Partial (CPU temperature pending LibreHardwareMonitor web server being up)
+**Date:** 2026-12-06
+**Commit:** (see PR)
+**Files changed:** src/PerfWidget.Core/NetSampler.cs (new), Model.cs, Collector.cs, Fmt.cs, LiveFeed.cs, Windows/CpuTempReader.cs, src/PerfWidget.Wpf/MainWindow.xaml.cs, README.md
+**Notes:** New NET line in the Windows widget: OK/SLOW/DOWN, download and upload (summed over every adapter with a gateway, because Ethernet and Wi-Fi can both be up), latency and DNS time. Offline or slow DNS raise a warning in the verdict. Found while testing: a disconnected ExpressVPN adapter at the head of the DNS list made every lookup wait about a second; clearing its DNS entry fixed it. The Avalonia (macOS/Linux) UI does not show the NET row yet; the data is in the feed and text report. LibreHardwareMonitor 0.9.6 has no WMI provider, so CpuTempReader now reads its web server first, WMI second; the web reader was written against LHM's documented data.json shape and verified only when the web server is running (see follow-up entry if not).

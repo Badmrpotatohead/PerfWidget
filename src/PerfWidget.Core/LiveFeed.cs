@@ -146,6 +146,18 @@ public static class LiveFeed
             w.WriteString("throttle", GpuSensors.Describe(s.GpuThrottleReasons & GpuSensors.BadThrottle));
             w.WriteEndObject();
 
+            w.WriteStartObject("net");
+            w.WriteBoolean("link", s.NetLink);
+            w.WriteBoolean("online", s.NetOnline);
+            w.WriteString("adapter", s.NetName);
+            w.WriteString("kind", s.NetKind);
+            w.WriteNumber("downBps", R(s.NetDownBps, 0));
+            w.WriteNumber("upBps", R(s.NetUpBps, 0));
+            w.WriteNumber("linkBps", R(s.NetLinkBps, 0));
+            if (s.NetLatencyMs is int lat) w.WriteNumber("latencyMs", lat); else w.WriteNull("latencyMs");
+            if (s.NetDnsMs is int dns) w.WriteNumber("dnsMs", dns); else w.WriteNull("dnsMs");
+            w.WriteEndObject();
+
             w.WriteStartArray("disks");
             foreach (var d in s.Disks)
             {
