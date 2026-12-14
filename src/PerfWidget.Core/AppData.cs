@@ -48,6 +48,9 @@ public sealed class Settings
 {
     public double? Left { get; set; }
     public double? Top { get; set; }
+    // Physical screen pixels (used on Windows so mixed-DPI monitors restore accurately)
+    public int? PosX { get; set; }
+    public int? PosY { get; set; }
     public bool Compact { get; set; }
     public bool Topmost { get; set; } = true;
     public double Opacity { get; set; } = 1.0;

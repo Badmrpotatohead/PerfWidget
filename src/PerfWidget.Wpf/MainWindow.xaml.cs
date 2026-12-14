@@ -10,6 +10,8 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
+using Microsoft.Win32;
 using Drawing = System.Drawing;
 using WinForms = System.Windows.Forms;
 
@@ -335,7 +337,7 @@ public partial class MainWindow : Window
         MachinePanel.Children.Add(specRam.Root);
         MachinePanel.Children.Add(specGpu.Root);
         BuildTray();
-        PlaceWindow();
+        WindowStartupLocation = WindowStartupLocation.Manual;
         ApplySettings();
 
         HeaderGrid.MouseLeftButtonDown += Drag;
@@ -352,23 +354,96 @@ public partial class MainWindow : Window
             // tool window: no Alt+Tab entry
             var h = new WindowInteropHelper(this).Handle;
             Win32.SetWindowLong(h, -20, Win32.GetWindowLong(h, -20) | 0x80);
+            PlaceWindow(useMeasuredSize: false);
         };
+        Loaded += (_, _) => PlaceWindow(useMeasuredSize: true);
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         new Thread(Loop) { IsBackground = true, Name = "collector" }.Start();
     }
 
     // ------------------------------------------------------------------ window plumbing
 
-    void PlaceWindow()
+    static (List<RectPx> All, RectPx Primary) GetMonitorWorkAreas()
     {
-        var wa = SystemParameters.WorkArea;
-        double l = settings.Left ?? (wa.Right - Width - 16);
-        double t = settings.Top ?? (wa.Top + 16);
-        var vs = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
-                          SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        if (!vs.Contains(new Point(l + 40, t + 10))) { l = wa.Right - Width - 16; t = wa.Top + 16; }
-        Left = l;
-        Top = t;
+        var screens = WinForms.Screen.AllScreens;
+        var all = screens.Select(s => new RectPx(s.WorkingArea.Left, s.WorkingArea.Top, s.WorkingArea.Width, s.WorkingArea.Height)).ToList();
+        var pri = WinForms.Screen.PrimaryScreen is { } p
+            ? new RectPx(p.WorkingArea.Left, p.WorkingArea.Top, p.WorkingArea.Width, p.WorkingArea.Height)
+            : (all.Count > 0 ? all[0] : new RectPx(0, 0, 1920, 1040));
+        return (all, pri);
+    }
+
+    (int Width, int Height) GetPhysicalSize(IntPtr hwnd, bool useMeasuredSize = true)
+    {
+        if (useMeasuredSize && IsLoaded && hwnd != IntPtr.Zero && Win32.GetWindowRect(hwnd, out var r))
+        {
+            int w = r.Right - r.Left, h = r.Bottom - r.Top;
+            if (w > 0 && h > 0) return (w, h);
+        }
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double sx = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        double sy = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        return ((int)Math.Round(Width * sx), (int)Math.Round(320 * sy));
+    }
+
+    static void MoveToPhysical(IntPtr hwnd, int x, int y)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        Win32.SetWindowPos(hwnd, IntPtr.Zero, x, y, 0, 0, Win32.SWP_NOSIZE | Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+    }
+
+    void PlaceWindow(bool useMeasuredSize)
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var (all, primary) = GetMonitorWorkAreas();
+        var (w, h) = GetPhysicalSize(hwnd, useMeasuredSize);
+
+        int? savedX = settings.PosX ?? (settings.Left is double l ? (int)Math.Round(l) : null);
+        int? savedY = settings.PosY ?? (settings.Top is double t ? (int)Math.Round(t) : null);
+
+        var (x, y) = WindowPlacement.Resolve(all, primary, savedX, savedY, w, h);
+        MoveToPhysical(hwnd, x, y);
+
+        // If moving across monitors triggered a DPI scale change, re-anchor to the exact pixel coordinates.
+        if (Win32.GetWindowRect(hwnd, out var after) && (after.Left != x || after.Top != y))
+            MoveToPhysical(hwnd, x, y);
+    }
+
+    void EnsureOnScreen()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero || !Win32.GetWindowRect(hwnd, out var r)) return;
+        var (all, primary) = GetMonitorWorkAreas();
+        int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        var (x, y) = WindowPlacement.Resolve(all, primary, r.Left, r.Top, w, h);
+        if (x != r.Left || y != r.Top) MoveToPhysical(hwnd, x, y);
+    }
+
+    void ResetPosition()
+    {
+        if (!IsVisible) Show();
+        var hwnd = new WindowInteropHelper(this).Handle;
+        var (_, primary) = GetMonitorWorkAreas();
+        var (w, _) = GetPhysicalSize(hwnd);
+        var (x, y) = WindowPlacement.DefaultPosition(primary, w);
+        MoveToPhysical(hwnd, x, y);
+        // Recompute once on the primary monitor's DPI in case the width changed when leaving a scaled monitor.
+        var (w2, _) = GetPhysicalSize(hwnd);
+        (x, y) = WindowPlacement.DefaultPosition(primary, w2);
+        MoveToPhysical(hwnd, x, y);
+        settings.PosX = x;
+        settings.PosY = y;
+        settings.Left = null;
+        settings.Top = null;
+        settings.Save();
+        Activate();
+    }
+
+    void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, EnsureOnScreen);
     }
 
     void ApplySettings()
@@ -383,8 +458,19 @@ public partial class MainWindow : Window
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
         try { DragMove(); } catch { }
-        settings.Left = Left;
-        settings.Top = Top;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero && Win32.GetWindowRect(hwnd, out var r))
+        {
+            settings.PosX = r.Left;
+            settings.PosY = r.Top;
+            settings.Left = null;
+            settings.Top = null;
+        }
+        else
+        {
+            settings.Left = Left;
+            settings.Top = Top;
+        }
         settings.Save();
     }
 
@@ -466,6 +552,7 @@ public partial class MainWindow : Window
         tray.MouseClick += (_, e) => { if (e.Button == WinForms.MouseButtons.Left) ToggleVisible(); };
         var cms = new WinForms.ContextMenuStrip();
         cms.Items.Add("Show / hide", null, (_, _) => ToggleVisible());
+        cms.Items.Add("Reset position", null, (_, _) => ResetPosition());
         cms.Items.Add("Exit", null, (_, _) => ExitApp());
         tray.ContextMenuStrip = cms;
     }
@@ -473,12 +560,19 @@ public partial class MainWindow : Window
     void ToggleVisible()
     {
         if (IsVisible) Hide();
-        else { Show(); Activate(); }
+        else { Show(); EnsureOnScreen(); Activate(); }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        base.OnClosed(e);
     }
 
     void ExitApp()
     {
         running = false;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         settings.Save();
         if (tray != null) { tray.Visible = false; tray.Dispose(); }
         Application.Current.Shutdown();
