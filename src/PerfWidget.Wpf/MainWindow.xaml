@@ -45,7 +45,11 @@
         </Grid.ColumnDefinitions>
         <Ellipse x:Name="StatusDot" Width="10" Height="10" VerticalAlignment="Top" Margin="0,6,10,0" Fill="#3DD68C"/>
         <StackPanel Grid.Column="1">
-          <TextBlock x:Name="Headline" TextWrapping="Wrap" FontSize="14.5" FontWeight="SemiBold" Text="Measuring…"/>
+          <DockPanel LastChildFill="True">
+            <TextBlock x:Name="UptimeLabel" DockPanel.Dock="Right" FontSize="11" Foreground="#7C8596"
+                       VerticalAlignment="Center" Margin="8,1,0,0" Background="Transparent"/>
+            <TextBlock x:Name="Headline" TextWrapping="Wrap" FontSize="14.5" FontWeight="SemiBold" Text="Measuring…"/>
+          </DockPanel>
           <TextBlock x:Name="HeadDetail" TextWrapping="Wrap" FontSize="11.5" Foreground="#9AA3B2" Margin="0,1,0,0"/>
           <StackPanel x:Name="IssuePanel" Margin="0,6,0,0"/>
         </StackPanel>

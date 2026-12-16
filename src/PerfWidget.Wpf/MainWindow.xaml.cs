@@ -658,6 +658,9 @@ public partial class MainWindow : Window
         Headline.Text = top?.Title ?? "All clear";
         HeadDetail.Text = top?.Detail ?? "Nothing is holding the machine back.";
         StatusDot.Fill = Theme.Sev(level);
+        var boot = s.Machine.BootTimeUtc;
+        UptimeLabel.Text = boot == default ? "" : "up " + Fmt.Uptime(s.Machine.Uptime);
+        UptimeLabel.ToolTip = boot == default ? null : $"Time since the computer last restarted (sleep doesn't count as a restart).\nStarted {boot.ToLocalTime():ddd MMM d, h:mm tt}";
 
         IssuePanel.Children.Clear();
         foreach (var i in warnings.Skip(1).Take(2))

@@ -30,6 +30,11 @@ public sealed class MachineInfo
     /// <summary>True on Apple Silicon: memory is shared by CPU and GPU.</summary>
     public bool UnifiedMemory;
     public List<MemoryStick> Sticks = new();
+    /// <summary>When the machine last started (UTC). Sleep doesn't reset it; a restart does.</summary>
+    public DateTime BootTimeUtc;
+
+    /// <summary>Time since the last restart.</summary>
+    public TimeSpan Uptime => BootTimeUtc == default ? TimeSpan.Zero : DateTime.UtcNow - BootTimeUtc;
 
     /// <summary>"Ryzen 9 5900XT" from "AMD Ryzen 9 5900XT 16-Core Processor".</summary>
     public string CpuShort => ShortCpuName(CpuName);
@@ -48,7 +53,28 @@ public sealed class MachineInfo
         }
         catch (Exception ex) { Log.Error(ex); }
         if (m.CpuThreads <= 0) m.CpuThreads = Environment.ProcessorCount;
+        try { m.BootTimeUtc = ReadBootTime(); } catch (Exception ex) { Log.Error(ex); }
         return m;
+    }
+
+    /// <summary>
+    /// Windows: the tick count runs through sleep and hibernate, so now minus it is the last restart.
+    /// Linux: /proc/uptime counts suspend too. macOS: the tick count stops during sleep, so read kern.boottime.
+    /// </summary>
+    static DateTime ReadBootTime()
+    {
+        var now = DateTime.UtcNow;
+        if (OperatingSystem.IsLinux() && File.Exists("/proc/uptime"))
+        {
+            var first = File.ReadAllText("/proc/uptime").Split(' ')[0];
+            if (double.TryParse(first, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var secs))
+                return now - TimeSpan.FromSeconds(secs);
+        }
+        if (OperatingSystem.IsMacOS())
+        {
+            if (MacNative.BootTimeSeconds() is long sec) return DateTimeOffset.FromUnixTimeSeconds(sec).UtcDateTime;
+        }
+        return now - TimeSpan.FromMilliseconds(Environment.TickCount64);
     }
 
     public static string ShortCpuName(string name)
