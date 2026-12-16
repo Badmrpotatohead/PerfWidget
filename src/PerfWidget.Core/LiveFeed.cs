@@ -85,6 +85,13 @@ public static class LiveFeed
             w.WriteNumber("ramInstalledBytes", m.RamInstalled);
             w.WriteString("ramType", m.RamType);
             w.WriteNumber("ramMts", m.RamMTs);
+            // last restart (sleep doesn't reset it); null when unknown
+            if (m.BootTimeUtc != default)
+            {
+                w.WriteString("bootTimeUtc", m.BootTimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture));
+                w.WriteNumber("uptimeSeconds", (long)m.Uptime.TotalSeconds);
+            }
+            else { w.WriteNull("bootTimeUtc"); w.WriteNull("uptimeSeconds"); }
             w.WriteStartArray("ramSticks");
             foreach (var st in m.Sticks)
             {

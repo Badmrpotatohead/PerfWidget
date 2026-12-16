@@ -24,6 +24,7 @@ if (Test-Path $feed) {
     Check (@($j.apps).Count -ge 5) "feed lists apps ($(@($j.apps).Count))"
     Check ([string]$j.machine.cpuName -ne '') "feed names the CPU ('$($j.machine.cpuName)')"
     Check ($j.machine.cpuThreads -gt 0) "feed counts CPU threads ($($j.machine.cpuThreads))"
+    Check ($j.machine.uptimeSeconds -gt 0) "feed reports uptime ($($j.machine.uptimeSeconds) s since $($j.machine.bootTimeUtc))"
     Write-Host "     machine: $($j.machine | ConvertTo-Json -Compress -Depth 4)"
 }
 $hist = @(Get-ChildItem (Join-Path $dataDir 'history') -Filter '*.jsonl' -ErrorAction SilentlyContinue)
