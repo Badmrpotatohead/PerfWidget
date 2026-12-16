@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Text;
 
@@ -24,6 +25,11 @@ public static class Fmt
         double bits = bytesPerSec * 8;
         return bits >= 1e9 ? $"{bits / 1e9:0.0} Gb/s" : bits >= 1e7 ? $"{bits / 1e6:0} Mb/s" : bits >= 1e6 ? $"{bits / 1e6:0.0} Mb/s" : bits >= 1e3 ? $"{bits / 1e3:0} kb/s" : "0 kb/s";
     }
+    /// <summary>"42m", "5h 12m", "3d 4h".</summary>
+    public static string Uptime(TimeSpan t) =>
+        t.TotalDays >= 1 ? $"{(int)t.TotalDays}d {t.Hours}h" :
+        t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" :
+        $"{Math.Max(0, (int)t.TotalMinutes)}m";
     public static string Pct(double p) => p < 0.05 ? "–" : p < 10 ? $"{p:0.0}%" : $"{p:0}%";
 }
 

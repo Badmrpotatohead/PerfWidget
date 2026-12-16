@@ -254,6 +254,18 @@ static unsafe class MacNative
         return len switch { 8 => v, 4 => (int)v, _ => null }; // little-endian: a 4-byte answer is the low half
     }
 
+    /// <summary>kern.boottime, seconds since 1970. It is a struct timeval (8-byte seconds, 4-byte microseconds, padding). Null on failure.</summary>
+    public static long? BootTimeSeconds()
+    {
+        long* tv = stackalloc long[2];
+        nuint len = 16;
+        fixed (byte* n = Z("kern.boottime"))
+        {
+            if (sysctlbyname(n, tv, &len, null, 0) != 0 || len < 8) return null;
+        }
+        return tv[0] > 0 ? tv[0] : null;
+    }
+
     /// <summary>A string sysctl by name ("machdep.cpu.brand_string"). Null on failure.</summary>
     public static string? SysctlString(string name)
     {

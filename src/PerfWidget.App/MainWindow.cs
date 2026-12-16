@@ -38,6 +38,7 @@ public sealed class MainWindow : Window
     readonly Border shell;
     readonly Ellipse statusDot = new() { Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 10, 0), Fill = Pal.Green };
     readonly TextBlock headline = new() { TextWrapping = TextWrapping.Wrap, FontSize = 14.5, FontWeight = FontWeight.SemiBold, Text = "Measuring…", Foreground = Pal.Text };
+    readonly TextBlock uptimeLabel = new() { FontSize = 11, Foreground = Pal.Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 1, 0, 0), Background = Brushes.Transparent };
     readonly TextBlock headDetail = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA3, 0xB2)), Margin = new Thickness(0, 1, 0, 0) };
     readonly StackPanel issuePanel = new() { Margin = new Thickness(0, 6, 0, 0) };
     readonly StackPanel resourcePanel = new() { Background = Pal.Clear, Margin = new Thickness(0, 12, 0, 0) };
@@ -76,7 +77,9 @@ public sealed class MainWindow : Window
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         headerGrid.Children.Add(statusDot);
-        var heads = new StackPanel { Children = { headline, headDetail, issuePanel } };
+        DockPanel.SetDock(uptimeLabel, Dock.Right);
+        var headLine = new DockPanel { LastChildFill = true, Children = { uptimeLabel, headline } };
+        var heads = new StackPanel { Children = { headLine, headDetail, issuePanel } };
         Grid.SetColumn(heads, 1);
         headerGrid.Children.Add(heads);
         var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, -6, 0), Children = { compactBtn, hideBtn } };
@@ -366,6 +369,9 @@ public sealed class MainWindow : Window
         headline.Text = top?.Title ?? "All clear";
         headDetail.Text = top?.Detail ?? "Nothing is holding the machine back.";
         statusDot.Fill = Pal.Sev(level);
+        var boot = s.Machine.BootTimeUtc;
+        uptimeLabel.Text = boot == default ? "" : "up " + Fmt.Uptime(s.Machine.Uptime);
+        ToolTip.SetTip(uptimeLabel, boot == default ? null : $"Time since the computer last restarted (sleep doesn't count as a restart).\nStarted {boot.ToLocalTime():ddd MMM d, h:mm tt}");
 
         issuePanel.Children.Clear();
         foreach (var i in warnings.Skip(1).Take(2))
