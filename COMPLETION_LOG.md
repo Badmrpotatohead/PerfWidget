@@ -176,3 +176,10 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 **Commit:** a987741 (PR #8)
 **Files changed:** src/PerfWidget.Core/MachineInfo.cs, src/PerfWidget.Core/Fmt.cs, src/PerfWidget.Core/Mac/MacNative.cs, src/PerfWidget.Wpf/MainWindow.xaml, src/PerfWidget.Wpf/MainWindow.xaml.cs, src/PerfWidget.App/MainWindow.cs
 **Notes:** Grey "up 3d 22h" label at the right of the headline line (Windows + Mac/Linux), start time in the tooltip. Boot time read once: Windows tick count (runs through sleep), Linux /proc/uptime, macOS kern.boottime. Verified on Windows against the OS boot time; CI green on all three. dist\PerfWidget.exe rebuilt and restarted. Orbit's bundled sampler copy unaffected (UI-only change).
+
+## PROMPT #16 — Boot time + uptime in the live feed; sampler-v1.3.0 release
+**Status:** ✅ Shipped
+**Date:** 2026-12-16
+**Commit:** 24d53a0 (PR #9), tag sampler-v1.3.0
+**Files changed:** src/PerfWidget.Core/LiveFeed.cs, scripts/check-feed.ps1
+**Notes:** machine.bootTimeUtc + machine.uptimeSeconds added to live.json (additive, schema v1); CI feed check asserts uptime. Released sampler-v1.3.0 for Orbit (first release since 1.2.0: includes #10-#16). GitHub cancelled the macOS package jobs twice before they ran (queue drop, not code); the third attempt published all four samplers. Orbit side: PC gauge in the right rail (code-orbit PR #124, f272c96a0) and pin bump to 1.3.0 (separate PR).
