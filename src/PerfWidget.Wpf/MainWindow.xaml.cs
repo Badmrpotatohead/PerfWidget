@@ -356,7 +356,15 @@ public partial class MainWindow : Window
             Win32.SetWindowLong(h, -20, Win32.GetWindowLong(h, -20) | 0x80);
             PlaceWindow(useMeasuredSize: false);
         };
-        Loaded += (_, _) => PlaceWindow(useMeasuredSize: true);
+        Loaded += (_, _) =>
+        {
+            PlaceWindow(useMeasuredSize: true);
+            // Keep returning to the saved spot: at logon the second monitor may not be
+            // ready yet, and Windows moves the widget off a monitor that goes to sleep.
+            placementWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            placementWatch.Tick += (_, _) => RestoreSavedPlacement("watch");
+            placementWatch.Start();
+        };
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         new Thread(Loop) { IsBackground = true, Name = "collector" }.Start();
@@ -405,20 +413,49 @@ public partial class MainWindow : Window
 
         var (x, y) = WindowPlacement.Resolve(all, primary, savedX, savedY, w, h);
         MoveToPhysical(hwnd, x, y);
+        if (savedX is int sx && savedY is int sy && (sx != x || sy != y))
+            PlacementLog.Write($"startup: saved spot {sx},{sy} not on a connected monitor, using {x},{y} for now " +
+                               $"(screens {string.Join(" ", all.Select(a => $"[{a.Left},{a.Top} {a.Width}x{a.Height}]"))})");
 
         // If moving across monitors triggered a DPI scale change, re-anchor to the exact pixel coordinates.
         if (Win32.GetWindowRect(hwnd, out var after) && (after.Left != x || after.Top != y))
             MoveToPhysical(hwnd, x, y);
     }
 
-    void EnsureOnScreen()
+    void EnsureOnScreen() => RestoreSavedPlacement("shown", force: true);
+
+    DispatcherTimer? placementWatch;
+    bool dragging;
+    int failedCorrections;
+
+    /// <summary>
+    /// Puts the window back where the user last left it, whenever that spot is on a connected
+    /// monitor and the window is somewhere else. The saved spot only changes when the user drags
+    /// the widget, so a fallback position never overwrites it.
+    /// </summary>
+    void RestoreSavedPlacement(string reason, bool force = false)
     {
+        if (!IsVisible || dragging || Mouse.LeftButton == MouseButtonState.Pressed) return;
+        if (!force && failedCorrections >= 3) return; // Windows keeps refusing; wait for a display change
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero || !Win32.GetWindowRect(hwnd, out var r)) return;
         var (all, primary) = GetMonitorWorkAreas();
         int w = r.Right - r.Left, h = r.Bottom - r.Top;
-        var (x, y) = WindowPlacement.Resolve(all, primary, r.Left, r.Top, w, h);
-        if (x != r.Left || y != r.Top) MoveToPhysical(hwnd, x, y);
+
+        int? savedX = settings.PosX ?? (settings.Left is double l ? (int)Math.Round(l) : null);
+        int? savedY = settings.PosY ?? (settings.Top is double t ? (int)Math.Round(t) : null);
+        if (savedX is null || savedY is null) { savedX = r.Left; savedY = r.Top; }
+
+        var (x, y) = WindowPlacement.Resolve(all, primary, savedX, savedY, w, h);
+        if (Math.Abs(x - r.Left) <= 1 && Math.Abs(y - r.Top) <= 1) { failedCorrections = 0; return; }
+
+        MoveToPhysical(hwnd, x, y);
+        if (Win32.GetWindowRect(hwnd, out var after) && (after.Left != x || after.Top != y))
+            MoveToPhysical(hwnd, x, y); // crossing to a monitor with another scale resizes the window
+        bool landed = Win32.GetWindowRect(hwnd, out var final) && Math.Abs(final.Left - x) <= 1 && Math.Abs(final.Top - y) <= 1;
+        failedCorrections = landed ? 0 : failedCorrections + 1;
+        PlacementLog.Write($"{reason}: moved from {r.Left},{r.Top} to {x},{y} (saved {savedX},{savedY}; " +
+                           $"{(landed ? "ok" : "did not stick")}; screens {string.Join(" ", all.Select(a => $"[{a.Left},{a.Top} {a.Width}x{a.Height}]"))})");
     }
 
     void ResetPosition()
@@ -443,7 +480,17 @@ public partial class MainWindow : Window
 
     void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, EnsureOnScreen);
+        // Monitors and their working areas settle over a few seconds after waking or connecting.
+        Dispatcher.BeginInvoke(() =>
+        {
+            failedCorrections = 0;
+            foreach (var delay in new[] { 1.5, 6.0 })
+            {
+                var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(delay) };
+                once.Tick += (_, _) => { once.Stop(); RestoreSavedPlacement("display change", force: true); };
+                once.Start();
+            }
+        });
     }
 
     void ApplySettings()
@@ -457,7 +504,10 @@ public partial class MainWindow : Window
     void Drag(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
+        dragging = true;
         try { DragMove(); } catch { }
+        finally { dragging = false; }
+        failedCorrections = 0;
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero && Win32.GetWindowRect(hwnd, out var r))
         {
@@ -565,6 +615,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        placementWatch?.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         base.OnClosed(e);
     }
