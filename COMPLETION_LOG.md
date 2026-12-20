@@ -183,3 +183,10 @@ Append entries here after every prompt ships. See CLAUDE.md for format.
 **Commit:** 24d53a0 (PR #9), tag sampler-v1.3.0
 **Files changed:** src/PerfWidget.Core/LiveFeed.cs, scripts/check-feed.ps1
 **Notes:** machine.bootTimeUtc + machine.uptimeSeconds added to live.json (additive, schema v1); CI feed check asserts uptime. Released sampler-v1.3.0 for Orbit (first release since 1.2.0: includes #10-#16). GitHub cancelled the macOS package jobs twice before they ran (queue drop, not code); the third attempt published all four samplers. Orbit side: PC gauge in the right rail (code-orbit PR #124, f272c96a0) and pin bump to 1.3.0 (separate PR).
+
+## PROMPT #17 — Widget returns to its saved spot after restarts
+**Status:** ✅ Shipped
+**Date:** 2026-12-20
+**Commit:** 6322444 (PR #11)
+**Files changed:** src/PerfWidget.Wpf/MainWindow.xaml.cs, src/PerfWidget.Wpf/WindowPlacement.cs
+**Notes:** After a restart the portrait monitor could be missing or asleep when the widget started, or Windows moved the widget off it while it slept; the widget never retried its saved spot. It now re-checks every 5 s and after display changes, and logs automatic moves to %APPDATA%\PerfWidget\placement.log. Verified by pushing the window onto the main monitor: it returned within 5 s. Not yet seen across a real reboot. Windows build only; the Mac/Linux app is unchanged.
