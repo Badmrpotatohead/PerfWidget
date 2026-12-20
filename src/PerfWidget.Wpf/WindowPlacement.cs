@@ -75,3 +75,20 @@ public static class WindowPlacement
         return (x, clampedY);
     }
 }
+
+/// <summary>Short record of automatic window moves, so a misplaced widget after a restart can be explained.</summary>
+public static class PlacementLog
+{
+    public static void Write(string line)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(AppPaths.DataDir);
+            string path = System.IO.Path.Combine(AppPaths.DataDir, "placement.log");
+            var fi = new System.IO.FileInfo(path);
+            if (fi.Exists && fi.Length > 128 * 1024) fi.Delete();
+            System.IO.File.AppendAllText(path, $"{DateTime.Now:s} {line}\n");
+        }
+        catch { }
+    }
+}
